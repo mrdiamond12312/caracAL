@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       alpathfinder:
-        specifier: ^0.4.7
-        version: 0.4.7
+        specifier: ^0.7.0
+        version: 0.7.0
       bot-web-interface:
         specifier: github:mrdiamond12312/bot-web-interface
         version: https://codeload.github.com/mrdiamond12312/bot-web-interface/tar.gz/7fff0afab2bd14188ce7f42cd0802089601fef40
@@ -280,8 +280,8 @@ packages:
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
 
-  alpathfinder@0.4.7:
-    resolution: {integrity: sha512-hAosj07+WuTN9YuSSZ38sOAp6baLgQcfObGlwA4EJE1z/RZik0xYjMV3p0Khvp+LYq2SHOZvWkoJZ5/3x6EXkQ==}
+  alpathfinder@0.7.0:
+    resolution: {integrity: sha512-TxCjRCq/O2ZkO92RlCFacQ7LohuuRjE9w73TFaUl0514IhOwT+1hj/q3CJj3oTICFBMT4ltwYBZRuhSt52CIlA==}
 
   ansi-escapes@4.3.2:
     resolution: {integrity: sha512-gKXj5ALrKWQLsYG9jlTRmR/xKluxHV+Z9QEwNIgCfM1/uwPMCuzVVnh5mwTd+OuBZcwSIMbqssNWRm1lE51QaQ==}
@@ -1453,8 +1453,8 @@ packages:
   typed-adventureland@0.0.43:
     resolution: {integrity: sha512-R9ISqaEOW2kLRrfWdjHzuVVxGMzYwcDFcoBfnqJ+Ahd/P5Hv83MnS3nj8LUkpFKCxCeKn6oIjRIo2KRufgikXQ==}
 
-  typed-adventureland@0.0.55:
-    resolution: {integrity: sha512-PvSW71OlsbXQDuQoVaca8zv6OqxIwbCmUTiH/2RMzANao9gwKabTXDjiefx7zS2tsAM9zH7VjQeTbIHmtbtDIA==}
+  typed-adventureland@0.0.57:
+    resolution: {integrity: sha512-LySyLbSSDVGSIMNDFSvmNrRfJ4ILFz5rOLFRgCQGXw3ZIqgqbuxUWRd+tTrHV3nH+z5/RqnOxdrzt+M9Aw4Z/A==}
 
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
@@ -1845,9 +1845,9 @@ snapshots:
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
 
-  alpathfinder@0.4.7:
+  alpathfinder@0.7.0:
     dependencies:
-      typed-adventureland: 0.0.55
+      typed-adventureland: 0.0.57
 
   ansi-escapes@4.3.2:
     dependencies:
@@ -3126,7 +3126,7 @@ snapshots:
       '@types/pixi.js': 4.8.2
       '@types/socket.io': 1.4.42
 
-  typed-adventureland@0.0.55:
+  typed-adventureland@0.0.57:
     dependencies:
       '@types/jquery': 3.2.0
       '@types/pixi.js': 4.8.2

@@ -528,7 +528,14 @@ async function make_game(proc_args) {
           game_context.character_to_load = character;
         }
       }
-      old_launch_game();
+      try {
+        old_launch_game();
+      } catch (exception) {
+        if (!character) throw exception;
+        //the login already went out, so start would clear the reload on a half-built client
+        console.error("launch_game threw after early log_in, reloading", exception);
+        extensions.deploy();
+      }
     };
   }
   //the socket opens in the_game(), everything before still runs in parallel
