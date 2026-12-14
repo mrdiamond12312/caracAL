@@ -374,9 +374,6 @@ async function make_game(proc_args) {
       character: char_name,
     });
   };
-  extensions.map_enabled = function () {
-    return proc_args.enable_map;
-  };
 
   game_context.caracAL = extensions;
 

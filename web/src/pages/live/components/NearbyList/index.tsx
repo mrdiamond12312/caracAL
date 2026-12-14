@@ -1,0 +1,148 @@
+import React from 'react';
+
+import { StaggerBar } from '@/components/StaggerBar';
+import { resolveClassColor } from '@/lib/ecu/lib/colors';
+
+import { CLASS_ICON } from '../CharacterHud';
+import { MonsterPortrait, Portrait } from '../Portrait';
+
+export type TNearbyListProps = {
+  me: API.TBeat;
+  ownNames: string[];
+};
+
+const MAX_PLAYERS = 4;
+const MAX_MONSTERS = 6;
+
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  Math.hypot(a.x - b.x, a.y - b.y);
+
+/** the HUD card's bars at three quarters */
+const SMALL = { width: 'w-[168px]', hp: 'h-[15px]', mp: 'h-3', cut: 4.5, taper: 6 };
+
+/** ZZZ's slanted level tag in front of a name */
+const LevelTag: React.FC<{ level?: number; color: string }> = ({ level, color }) =>
+  level ? (
+    <span
+      className="shrink-0 px-1.5 font-title text-xs leading-4 text-hud-ink [-webkit-text-stroke:0]"
+      style={{
+        background: color,
+        clipPath: 'polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%)',
+      }}
+    >
+      Lv.{level}
+    </span>
+  ) : null;
+
+const NameRow: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex items-center gap-1.5 pl-2 font-title small-caps text-sm text-neutral-100 [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
+    {children}
+  </div>
+);
+
+const PlayerRow: React.FC<{ entity: API.TEntity }> = ({ entity }) => {
+  const ClassIcon = entity.ctype ? CLASS_ICON[entity.ctype] : undefined;
+  const classColor = resolveClassColor(entity.ctype);
+  return (
+    <div className="flex items-end">
+      <Portrait
+        skin={entity.skin}
+        cx={entity.cx ?? {}}
+        isDead={entity.rip}
+        className="w-[63px] h-[63px]"
+      />
+      <div className={`-ml-2 flex flex-col gap-0.5 pb-1.5 ${SMALL.width}`}>
+        <NameRow>
+          <LevelTag level={entity.level} color={classColor} />
+          {ClassIcon && (
+            <ClassIcon weight="fill" size={12} className="shrink-0" color={classColor} />
+          )}
+          <span className="truncate" style={{ color: classColor }}>
+            {entity.name ?? entity.id}
+          </span>
+        </NameRow>
+        <StaggerBar
+          value={entity.hp}
+          max={entity.max_hp}
+          color="bg-hud-hp-fill"
+          className={SMALL.hp}
+          cutBottom={SMALL.cut}
+          taperTop={SMALL.taper}
+        />
+        {entity.max_mp ? (
+          <StaggerBar
+            value={entity.mp ?? 0}
+            max={entity.max_mp}
+            color="bg-hud-mp"
+            className={`${SMALL.mp} w-3/4 -mt-[4px]`}
+            cutBottom={SMALL.cut}
+            taperBottom={SMALL.taper - 2}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+};
+
+const MonsterRow: React.FC<{ entity: API.TEntity; ownNames: string[] }> = ({
+  entity,
+  ownNames,
+}) => {
+  const target = entity.target && ownNames.includes(entity.target) ? entity.target : undefined;
+  return (
+    <div className="flex items-end">
+      <div className="flex items-end justify-center w-[63px] h-[48px]">
+        <MonsterPortrait mtype={entity.mtype!} className="max-w-[44px] max-h-[44px]" />
+      </div>
+      <div className={`-ml-2 flex flex-col gap-0.5 pb-1.5 ${SMALL.width}`}>
+        <NameRow>
+          <LevelTag level={entity.level} color="#f4f4f4" />
+          <span className="truncate">{G.monsters[entity.mtype!]?.name ?? entity.mtype}</span>
+          {target && <span className="ml-auto shrink-0 text-hud-hp">→ {target}</span>}
+        </NameRow>
+        <StaggerBar
+          value={entity.hp}
+          max={entity.max_hp}
+          color="bg-hud-hp"
+          className={SMALL.hp}
+          cutBottom={SMALL.cut}
+          taperTop={SMALL.taper}
+        />
+      </div>
+    </div>
+  );
+};
+
+// rows wrap into 2 columns, 3 on screens wide enough to keep the map's middle clear
+const COLUMNS = 'grid grid-cols-2 min-[1800px]:grid-cols-3 pb-4 gap-x-3 gap-y-1 w-max';
+
+/** Players and monsters around the focused character, nearest first */
+export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
+  const around = me.entities
+    .filter((entity) => !ownNames.includes(entity.id) && !entity.rip)
+    .sort((a, b) => distance(a, me) - distance(b, me));
+  const players = around.filter((entity) => !entity.mtype).slice(0, MAX_PLAYERS);
+  const monsters = around.filter((entity) => entity.mtype).slice(0, MAX_MONSTERS);
+  if (!players.length && !monsters.length) return null;
+  const heading = (text: string) => (
+    <div className="pl-2 font-title small-caps text-sm text-neutral-300 [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
+      {text}
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-1 mt-2 -rotate-2 origin-left">
+      {players.length > 0 && heading('Players')}
+      <div className={COLUMNS}>
+        {players.map((entity) => (
+          <PlayerRow key={entity.id} entity={entity} />
+        ))}
+      </div>
+      {monsters.length > 0 && heading('Monsters')}
+      <div className={COLUMNS}>
+        {monsters.map((entity) => (
+          <MonsterRow key={entity.id} entity={entity} ownNames={ownNames} />
+        ))}
+      </div>
+    </div>
+  );
+};

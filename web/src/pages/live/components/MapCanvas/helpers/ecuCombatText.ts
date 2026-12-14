@@ -1,0 +1,393 @@
+import { installCombatText } from '@/lib/ecu/host/combatText';
+
+/**
+ * enhance-comm-ui's combat text, run unchanged against a small stand-in of the AL client:
+ * the module wraps `d_text` / `step_d_texts`, listens to `socket` hits and builds `PIXI.Text`
+ * objects; this file feeds it the live hits and draws those objects on the map canvas.
+ */
+
+/** where an entity stands, where its sprite tops out, and its drawn size */
+export type TAnchor = { x: number; y: number; top: number; w: number; h: number; isCharacter?: boolean };
+
+type TStyle = {
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: string;
+  fill?: string | string[];
+  fillGradientStops?: number[];
+  stroke?: string;
+  strokeThickness?: number;
+  lineJoin?: CanvasLineJoin;
+  miterLimit?: number;
+  dropShadow?: boolean;
+  dropShadowColor?: string;
+  dropShadowDistance?: number;
+  dropShadowBlur?: number;
+  dropShadowAlpha?: number;
+  dropShadowAngle?: number;
+  align?: CanvasTextAlign;
+};
+
+// the client's palette entries the module maps back to its heal / mp styles
+const CLIENT_COLORS = { heal: '#EE4D93', hp: '#FF2E46', mp: '#3A62CE', gold: 'gold' };
+// the user's HUD face; the module's own pick is a mono face
+const FONT = '"Inpin Hongmengti", Helvetica, sans-serif';
+
+const measure = document.createElement('canvas').getContext('2d')!;
+const fontOf = (style: TStyle) => `${style.fontWeight ?? 'bold'} ${style.fontSize ?? 14}px ${FONT}`;
+
+/** The part of PIXI.DisplayObject / Container / Text the module touches */
+class Node {
+  text?: string;
+  style: TStyle | null = null;
+  x = 0;
+  y = 0;
+  alpha = 1;
+  visible = true;
+  rotation = 0;
+  zIndex = 0;
+  children: Node[] = [];
+  parent: Node | null = null;
+  destroyed = false;
+  scale = {
+    x: 1,
+    y: 1,
+    set: (x: number, y = x) => ((this.scale.x = x), (this.scale.y = y)),
+  };
+  anchor = {
+    x: 0,
+    y: 0,
+    set: (x: number, y = x) => ((this.anchor.x = x), (this.anchor.y = y)),
+  };
+  position = { set: (x: number, y: number) => ((this.x = x), (this.y = y)) };
+  [field: string]: unknown;
+
+  addChild(child: Node) {
+    child.parent?.removeChild(child);
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+
+  addChildAt(child: Node, index: number) {
+    child.parent?.removeChild(child);
+    child.parent = this;
+    this.children.splice(index, 0, child);
+    return child;
+  }
+
+  getChildIndex(child: Node) {
+    return this.children.indexOf(child);
+  }
+
+  removeChild(child: Node) {
+    const at = this.children.indexOf(child);
+    if (at >= 0) this.children.splice(at, 1);
+    child.parent = null;
+    return child;
+  }
+
+  destroy() {
+    this.destroyed = true;
+    this.parent?.removeChild(this);
+    this.children.slice().forEach((child) => child.destroy());
+  }
+
+  updateText() {}
+
+  /** unscaled size of the text, what PIXI reports before scale */
+  getLocalBounds() {
+    if (!this.style || this.text === undefined) return { x: 0, y: 0, width: 0, height: 0 };
+    measure.font = fontOf(this.style);
+    const lines = String(this.text).split('\n');
+    const size = this.style.fontSize ?? 14;
+    const stroke = this.style.strokeThickness ?? 0;
+    return {
+      x: 0,
+      y: 0,
+      width: Math.max(...lines.map((line) => measure.measureText(line).width)) + stroke,
+      height: lines.length * size * 1.15 + stroke,
+    };
+  }
+}
+
+class Text extends Node {
+  constructor(text: string, style?: TStyle) {
+    super();
+    this.text = text;
+    this.style = { ...style };
+  }
+}
+
+type TEntityNode = Node & {
+  id: string;
+  texts: Node[];
+  _destroyed?: boolean;
+  dead?: boolean;
+};
+
+type THandler = (data: unknown) => void;
+
+/** what the module reads off `window` in a real client */
+type TClientWindow = typeof window & Record<string, unknown>;
+
+const drawText = (ctx: CanvasRenderingContext2D, node: Node) => {
+  const style = node.style!;
+  const size = style.fontSize ?? 14;
+  const lines = String(node.text).split('\n');
+  const lineHeight = size * 1.15;
+  const { width, height } = node.getLocalBounds();
+  // anchor is a fraction of the text box, like PIXI
+  const left = -node.anchor.x * width;
+  const top = -node.anchor.y * height;
+  ctx.font = fontOf(style);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.lineJoin = style.lineJoin ?? 'round';
+  ctx.miterLimit = style.miterLimit ?? 10;
+  const fillOf = (lineTop: number) => {
+    if (!Array.isArray(style.fill)) return style.fill ?? '#ffffff';
+    // PIXI's vertical gradient fill, per line
+    const gradient = ctx.createLinearGradient(0, lineTop, 0, lineTop + size);
+    const stops = style.fillGradientStops ?? style.fill.map((_, i) => i / (style.fill!.length - 1));
+    style.fill.forEach((color, i) => gradient.addColorStop(stops[i] ?? 1, color));
+    return gradient;
+  };
+  lines.forEach((line, i) => {
+    const x = left + width / 2;
+    const y = top + (style.strokeThickness ?? 0) / 2 + i * lineHeight;
+    if (style.dropShadow) {
+      ctx.save();
+      const angle = style.dropShadowAngle ?? Math.PI / 6;
+      const distance = style.dropShadowDistance ?? 0;
+      ctx.shadowColor = style.dropShadowColor ?? '#000000';
+      ctx.shadowBlur = style.dropShadowBlur ?? 0;
+      ctx.shadowOffsetX = Math.cos(angle) * distance;
+      ctx.shadowOffsetY = Math.sin(angle) * distance;
+      ctx.globalAlpha *= style.dropShadowAlpha ?? 1;
+      ctx.fillStyle = fillOf(y);
+      ctx.fillText(line, x, y);
+      ctx.restore();
+    }
+    if (style.stroke && style.strokeThickness) {
+      ctx.lineWidth = style.strokeThickness;
+      ctx.strokeStyle = style.stroke;
+      ctx.strokeText(line, x, y);
+    }
+    ctx.fillStyle = fillOf(y);
+    ctx.fillText(line, x, y);
+  });
+};
+
+/** PIXI-style draw: position, rotation, scale and alpha compose down the tree, children by zIndex */
+const drawNode = (ctx: CanvasRenderingContext2D, node: Node) => {
+  if (!node.visible || node.destroyed || node.alpha <= 0) return;
+  ctx.save();
+  ctx.translate(node.x, node.y);
+  if (node.rotation) ctx.rotate(node.rotation);
+  ctx.scale(node.scale.x, node.scale.y);
+  ctx.globalAlpha *= node.alpha;
+  if (node.style && node.text !== undefined && node.text !== '') drawText(ctx, node);
+  [...node.children].sort((a, b) => a.zIndex - b.zIndex).forEach((child) => drawNode(ctx, child));
+  ctx.restore();
+};
+
+/** The stock client's `hit` handler, as d_text calls (game.js socket.on("hit")) */
+const stockHitTexts = (client: TClientWindow, hit: API.THit) => {
+  const entities = client.entities as Record<string, TEntityNode>;
+  const dText = client.d_text as (message: string, target: unknown, args?: unknown) => void;
+  const entity = hit.id ? entities[hit.id] : undefined;
+  const owner = hit.hid ? entities[hit.hid] : undefined;
+  const projectile = hit.projectile ? G.projectiles[hit.projectile] : undefined;
+  let evade = false;
+  let offsets = 0;
+  if (hit.reflect) dText('REFLECT!', entity, { color: 'reflect', from: hit.hid, size: 'huge' });
+  if (hit.evade)
+    (evade = true), dText('EVADE', entity, { color: 'evade', size: 'huge', from: hit.hid });
+  if (hit.miss)
+    (evade = true), dText('OOPS', entity, { color: 'evade', size: 'huge', from: hit.hid });
+  if (hit.avoid) {
+    evade = true;
+    const at = entity ?? { x: hit.x, y: hit.y, height: 14 };
+    dText('AVOID', at, { color: 'evade', size: 'huge', from: hit.hid });
+  }
+  if (entity && hit.goldsteal)
+    dText((hit.goldsteal > 0 ? '-' : '+') + Math.abs(hit.goldsteal), entity, {
+      color: 'gold',
+      from: hit.hid,
+      y: -8,
+    });
+  if (entity && projectile && !evade && projectile.hit_text) {
+    dText(projectile.hit_text[0], entity, {
+      color: projectile.hit_text[1],
+      size: 'huge',
+      offset: -offsets * 25 - 10,
+    });
+    offsets += 1;
+  }
+  if (entity && projectile && !evade && projectile.kill_text && (entity.dead || hit.kill)) {
+    dText(projectile.kill_text[0], entity, {
+      color: projectile.kill_text[1],
+      size: 'huge',
+      offset: -offsets * 25 - 10,
+    });
+    offsets += 1;
+  }
+  if (hit.crit) {
+    let disp = '2X';
+    if (hit.crit > 2.9) disp = '3X';
+    else if (hit.crit > 2.74) disp = '2.75X';
+    else if (hit.crit > 2.44) disp = '2.5X';
+    else if (hit.crit > 2.2) disp = '2.25X';
+    dText(disp, entity, { color: 'crit', size: 'huge', from: hit.hid, offset: -offsets * 25 - 10 });
+    offsets += 1;
+  }
+  if (entity && owner && hit.damage !== undefined && !evade) {
+    if (hit.dreturn) dText('-' + hit.dreturn, owner, { color: 'red' });
+    if (hit.damage > 0) dText('-' + hit.damage, entity, { color: 'red' });
+  }
+  if (entity && hit.heal !== undefined && !evade) {
+    const y = hit.source === 'partyheal' || hit.source === 'selfheal' ? 16 : 0;
+    dText('+' + hit.heal, entity, { color: CLIENT_COLORS.heal, y });
+  }
+};
+
+export type TEntityState = API.TEntity & { anchor: TAnchor };
+
+/** Installs the module once; one instance per page, like the real client */
+export const createEcuCombatText = () => {
+  const client = window as TClientWindow;
+  const handlers: Record<string, THandler[]> = {};
+  const socket = {
+    _callbacks: {} as Record<string, THandler[]>,
+    on(event: string, fn: THandler) {
+      (handlers[event] ??= []).push(fn);
+      this._callbacks['$' + event] = handlers[event];
+    },
+    off(event: string, fn: THandler) {
+      handlers[event] = (handlers[event] ?? []).filter((handler) => handler !== fn);
+    },
+    emit(event: string, data: unknown) {
+      (handlers[event] ?? []).slice().forEach((handler) => handler(data));
+    },
+  };
+  const map = new Node();
+  const nodes = new Map<string, TEntityNode>();
+
+  Object.assign(client, {
+    PIXI: {
+      Text,
+      Container: Node,
+      Point: class {
+        constructor(
+          public x = 0,
+          public y = 0,
+        ) {}
+      },
+    },
+    map,
+    entities: {},
+    socket,
+    colors: CLIENT_COLORS,
+    character: { id: undefined, name: undefined, target: undefined },
+    text_quality: 1,
+    draw_trigger: (fn: () => void) => fn(),
+    get_x: (entity: TEntityNode) => entity.real_x,
+    get_y: (entity: TEntityNode) => entity.real_y,
+    get_height: (entity: TEntityNode) => entity.aheight,
+    sfx: () => undefined,
+    // stock stubs the module wraps; our hit handler below plays the client's part
+    d_text: () => undefined,
+    step_d_texts: () => undefined,
+  });
+  installCombatText();
+
+  /** keeps the module's entities in step with the frame being drawn */
+  const sync = (entities: TEntityState[], focus: string | undefined, target?: string) => {
+    const seen = new Set<string>();
+    const registry = client.entities as Record<string, TEntityNode>;
+    for (const entity of entities) {
+      seen.add(entity.id);
+      let node = nodes.get(entity.id);
+      if (!node) {
+        node = Object.assign(new Node(), { id: entity.id, texts: [] }) as TEntityNode;
+        nodes.set(entity.id, node);
+        map.addChild(node);
+      }
+      // the module reads the sprite's feet position, height and live conditions
+      Object.assign(node, {
+        name: entity.name ?? entity.id,
+        type: entity.mtype ? 'monster' : 'character',
+        mtype: entity.mtype,
+        ctype: entity.ctype,
+        x: entity.x,
+        y: entity.y,
+        real_x: entity.x,
+        real_y: entity.y,
+        aheight: entity.anchor.y - entity.anchor.top,
+        height: entity.anchor.y - entity.anchor.top,
+        hp: entity.hp,
+        max_hp: entity.max_hp,
+        s: entity.s ?? {},
+        dead: !!entity.rip,
+        _destroyed: false,
+      });
+      registry[entity.id] = node;
+    }
+    // gone from view: the module stops spawning on it, texts already up finish where it stood
+    for (const [id, node] of nodes) {
+      if (seen.has(id)) continue;
+      node._destroyed = true;
+      delete registry[id];
+      if (!node.children.length) nodes.delete(id), map.removeChild(node);
+    }
+    client.character = { id: focus, name: focus, target, real_x: 0, real_y: 0 };
+  };
+
+  const ingest = (hits: API.THit[], texts: API.TText[]) => {
+    for (const hit of hits) {
+      // the module stashes the hit first (class tint, burn, AoE pack), then the client draws it
+      socket.emit('hit', hit);
+      stockHitTexts(client, hit);
+    }
+    for (const text of texts) {
+      const args = { ...(text.args ?? {}) } as Record<string, unknown>;
+      if (args.sz) args.size = args.sz;
+      if (args.c) args.color = args.c;
+      const entity = text.id
+        ? (client.entities as Record<string, TEntityNode>)[text.id]
+        : undefined;
+      const dText = client.d_text as (
+        message: string,
+        x: unknown,
+        y?: unknown,
+        args?: unknown,
+      ) => void;
+      if (entity) dText(text.message, entity, args);
+      else if (text.x !== undefined && text.y !== undefined)
+        dText(text.message, text.x, text.y, args);
+    }
+  };
+
+  /** a client d_text on an entity on screen, for the skill effects' callouts */
+  const say = (message: string, id: string, args: Record<string, unknown> = {}) => {
+    const entity = (client.entities as Record<string, TEntityNode>)[id];
+    if (entity) (client.d_text as (message: string, target: unknown, args?: unknown) => void)(message, entity, args);
+  };
+
+  /** steps every entity's floaters (the client's per-frame step_d_texts) and draws them */
+  const draw = (ctx: CanvasRenderingContext2D) => {
+    const step = client.step_d_texts as (entity: TEntityNode) => void;
+    for (const node of nodes.values()) step(node);
+    drawNode(ctx, map);
+  };
+
+  const clear = () => {
+    for (const node of nodes.values()) node.destroy();
+    nodes.clear();
+    map.children = [];
+    client.entities = {};
+  };
+
+  return { sync, ingest, say, draw, clear };
+};

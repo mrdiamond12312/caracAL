@@ -1,2 +1,6 @@
+packages:
+  - web
+allowBuilds:
+  esbuild: true
 minimumReleaseAgeExclude:
   - alpathfinder@0.7.0

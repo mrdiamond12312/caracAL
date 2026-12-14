@@ -115,7 +115,7 @@ async function prompt_new_cfg() {
     console.warn("you did not enable any chars");
     console.log("but you can change that manually in the config file");
   }
-  const { realm, use_bwi, use_minimap, port, typescript_enabled } =
+  const { realm, use_live_map, port, typescript_enabled } =
     await inquirer.prompt([
       {
         type: "list",
@@ -131,31 +131,20 @@ async function prompt_new_cfg() {
       },
       {
         type: "list",
-        name: "use_bwi",
-        message: "Do you want to use the web monitoring panel?",
+        name: "use_live_map",
+        message: "Do you want to use the live map web panel?",
         choices: yesno_choice,
-      },
-      {
-        type: "list",
-        name: "use_minimap",
-        message: `Do you also want to enable the minimap?
-If you want max performance you should choose no.`,
-        choices: yesno_choice,
-        when(answers) {
-          return answers.use_bwi;
-        },
       },
       {
         type: "number",
         name: "port",
         message: "What port would you like to run the web panel on?",
         when(answers) {
-          return answers.use_bwi;
+          return answers.use_live_map;
         },
         default: 924,
       },
     ]);
-  //console.log({realm,use_bwi,use_minimap,port});
 
   const conf_object = {
     session: session,
@@ -175,8 +164,7 @@ If you want max performance you should choose no.`,
       ["node", "./standalones/LogPrinter.js"],
     ],
     web_app: {
-      enable_bwi: use_bwi,
-      enable_minimap: use_minimap || false,
+      enable_live_map: use_live_map,
       expose_CODE: false,
       port: port || 924,
     },
@@ -273,12 +261,8 @@ module.exports = {
     ["node", "./standalones/LogPrinter.js"],
   ])},
   web_app: {
-    //enables the monitoring dashboard
-    ${ezpz("web_app.enable_bwi", false)},
-    //enables the minimap in dashboard
-    //setting this to true implicitly
-    //enables the dashboard
-    ${ezpz("web_app.enable_minimap", false)},
+    //serves the live map of your characters, build it once with: pnpm build-web
+    ${ezpz("web_app.enable_live_map", false)},
     //exposes the CODE directory via http
     //this lets you load and debug outside of caracAL
     ${ezpz("web_app.expose_CODE", false)},

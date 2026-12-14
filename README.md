@@ -94,7 +94,7 @@ node main.js
 
 ## First run and configuration
 
-When you first run caracAL it will ask you for your login credentials to adventure.land. After you have sucessfully entered them it will ask you which characters to start and in which realm. Finally it will ask you if you want to use the bot monitoring panel, and if you answer that with yes also if you want a minimap and what port you want it to be on. Once these questions are answered caracAL will generate a file config.js for you, containing the information you just entered. The characters you specified will immediately be loaded into caracAL and start farming crabs using the script example.js or crabs_with_tophats.js if you chose to enable TypeScript.
+When you first run caracAL it will ask you for your login credentials to adventure.land. After you have sucessfully entered them it will ask you which characters to start and in which realm. Finally it will ask you if you want to use the live map, and if you answer that with yes also what port you want it to be on. Once these questions are answered caracAL will generate a file config.js for you, containing the information you just entered. The characters you specified will immediately be loaded into caracAL and start farming crabs using the script example.js or crabs_with_tophats.js if you chose to enable TypeScript.
 
 ### config.js
 
@@ -112,8 +112,7 @@ log_level specifies how much logging you want. For more details refer to section
 log_sinks specifies where your logging goes. More details in the section [log_sinks](./README.md#log_sinks "log_sinks").
 
 The web_app section contains configuration that enables caracAL to host a webserver. The port option herein allows to choose which port the webserver should be hosted on.
-The enable_bwi option opens a monitoring panel that displays the status of the characters running within caracAL if set to true.
-The enable_minimap option configures if caracAL should generate a minimap summarizing your current game state. The minimap is located in the monitoring panel. Therefore, if the minimap is enabled, the monitoring panel will always be served and ignore the previous setting.
+The enable_live_map option serves the live map, described in [Live Map](./README.md#live-map "Live Map"). Older configs with enable_bwi or enable_minimap still turn it on.
 The expose_CODE option shares the CODE directory, where your scripts are located, via the webserver. This is useful if you i.e. want to load the scripts you are using in caracAL from the steam client. Scripts shared in this manner will be available i.e. under the URL `localhost:924/CODE/caracAL/tests/cm_test.js`.
 The expose_TYPECODE option is the TypeScript analogon of expose_CODE. It requires enable_TYPECODE to be true. Scripts will be reachable under `http://localhost:924/TYPECODE/caracAL/examples/crabs_with_tophats.js`. Take special note that even though you developed in TypeScript, the output will be compiled and in .js form.
 If you do not enable either of these options no webserver will be opened. config.js files which do not have the web_app section, i.e. those, which were created before the update, will not open a webserver either.
@@ -321,13 +320,20 @@ By default caracAL uses a version culling mechanism. If you want to preserve ver
 
 You can rename your custom version with many edits to a name that is not numeric. If you do that then caracAL will never delete it. Now you just have edit your config.js to make your bots actually use the version you renamed in this manner. The version will thus be preserved and your bots will continue running it.
 
-## Bot Monitoring Panel
+## Live Map
 
-In the most recent version caracAL added the ability to check up on your bots through a web interface. It can be acessed with a browser, such as firefox or chrome. You need to enable this feature through the config.js file, the details of which are also in this document. If you run caracAL on the same machine as your browser and on the default port you can access the panel under the url `http://localhost:924/`.
-It looks somewhat like this:
-![BWI Image](https://github.com/numbereself/caracAL/blob/main/presentation/bwi.png?raw=true)
+caracAL can show your characters the way the game client does: the focused character's map with the monsters and players around it, drawn from the game's own tiles and sprites. A status card per character sits top left (portrait, class, level, HP and MP), the focused character's log top right, and under it tabs for inventory, equipment, the bank (from whatever your scripts `set("bankCache", ...)`) and every other value your scripts `set()`.
 
-Some people might know this look from ALBot. It is actually the same technology at work. It also comes bundled with a handy minimap, also available in ALBot. Your player character is represented by a light blue dot, other players by dark blue dots, neutral monsters by brown dots and monsters targeting your character are visible as red dots, while walls are grey. The monster your character is currently targeting is additionally marked with a larger red circle.
+The camera cycles through your characters; click a card to stay on that character, click it again to resume cycling. The theme switch sits bottom left.
+
+Build the page once, then turn on `web_app.enable_live_map` and open `http://localhost:924/`:
+
+```
+pnpm install
+pnpm build-web
+```
+
+The browser loads tiles and sprites from adventure.land, so it needs internet access. To work on the page itself, run `pnpm dev-web` while caracAL runs; it proxies the live data from port 924.
 
 The panel also does not yet have options to control your bots. Such a feature is not yet planned, but once I have a good idea of how it could look, I might just work on implementing it.
 

@@ -1,10 +1,10 @@
 const child_process = require("node:child_process");
 const account_info = require("../account_info");
 const game_files = require("../game_files");
-const bwi = require("bot-web-interface");
-const monitoring_util = require("../monitoring_util");
 const express = require("express");
 const fs_regular = require("node:fs");
+const path = require("node:path");
+const readline = require("node:readline");
 const {
   LOCALSTORAGE_PATH,
   LOCALSTORAGE_ROTA_PATH,
@@ -13,6 +13,7 @@ const {
 const { log, console, ctype_to_clid } = require("../src/LogUtils");
 
 const FileStoredKeyValues = require("../src/FileStoredKeyValues");
+const LiveHistory = require("../src/LiveHistory");
 
 //TODO check for invalid session
 //TODO improve termination
@@ -84,16 +85,126 @@ function migrate_old_storage(path, localStorage) {
   //TODO right now this server wont terminate.
   //this is fine atm because caracAL does not terminate when all chars stop.
   //when I change this in the future this might change as well.
-  let bwi_instance = {};
+  //latest stat beat of every running character, streamed to the live map
+  const live_beats = {};
+  //last pino lines of every character, shown in the live map's log feed
+  const live_logs = {};
+  const LIVE_LOG_LINES = 30;
+  //recent hits and actions from every character, numbered so the page takes each one once
+  let live_hits = [];
+  let live_actions = [];
+  let live_texts = [];
+  let live_fx = [];
+  let live_hit_seq = 0;
+  //bumped on every new log line, so a push carries the logs only when they changed
+  let live_logs_ver = 0;
+  const LIVE_HIT_KEEP_MS = 1500;
+  //gold, xp and dps over days, for the live map's graphs
+  let live_history = null;
   try {
-    if (cfg.web_app && (cfg.web_app.enable_bwi || cfg.web_app.enable_minimap)) {
-      bwi_instance = new bwi({
-        port: cfg.web_app.port,
-        password: null,
-        updateRate: STAT_BEAT_INTERVAL,
+    let express_inst = null;
+    const web_app = cfg.web_app || {};
+    //old configs still name the panel by its bwi flags
+    const live_map =
+      web_app.enable_live_map ?? (web_app.enable_bwi || web_app.enable_minimap);
+    if (live_map) {
+      express_inst = express();
+      express_inst.listen(cfg.web_app.port);
+      const web_dist = __dirname + "/../web/dist";
+      if (!fs_regular.existsSync(web_dist)) {
+        console.warn("live map is not built, run: pnpm build-web");
+      }
+      express_inst.use(express.static(web_dist));
+      express_inst.get("/data.js", (req, res) =>
+        res.sendFile(path.resolve(`./game_files/${version}/data.js`)),
+      );
+      express_inst.get("/live", (req, res) => {
+        res.set({
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          Connection: "keep-alive",
+        });
+        res.flushHeaders();
+        //each push carries only the events and logs this page has not seen yet
+        let sent_seq = 0;
+        let sent_logs_ver = -1;
+        const push = setInterval(() => {
+          const fresh = (list) => list.filter((x) => x.seq > sent_seq);
+          const msg = {
+            beats: live_beats,
+            hits: fresh(live_hits),
+            actions: fresh(live_actions),
+            texts: fresh(live_texts),
+            fx: fresh(live_fx),
+            //every enabled character, so the HUD lists them before they finish logging in
+            roster: Object.entries(character_manage)
+              .filter(([, block]) => block.enabled)
+              .map(([name, block]) => ({ name, connected: !!block.connected })),
+          };
+          if (sent_logs_ver !== live_logs_ver) msg.logs = live_logs;
+          sent_logs_ver = live_logs_ver;
+          sent_seq = live_hit_seq;
+          res.write(`data: ${JSON.stringify(msg)}\n\n`);
+        }, STAT_BEAT_INTERVAL);
+        req.on("close", () => clearInterval(push));
       });
+      //everything the bot scripts stored: set() values, bankCache, published info:<name>
+      live_history = new LiveHistory(
+        LOCALSTORAGE_PATH.replace(/[^/\\]*$/, "live_history.jsonl"),
+        () => live_beats,
+      );
+      express_inst.get("/history", (req, res) => {
+        const range_ms = Math.min(Number(req.query.range) || 3600e3, 7 * 24 * 3600e3);
+        res.json(live_history.query(range_ms));
+      });
+      express_inst.get("/storage", (req, res) => {
+        const pick = (store) =>
+          Object.fromEntries(
+            [...store.entries()].filter(([key]) => key !== "caracAL"),
+          );
+        res.json({
+          local: pick(localStorage),
+          session: pick(sessionStorage),
+        });
+      });
+      //the tail of caracAL's own log file: every character and caracAL itself, as the cmd shows
+      const log_file = (cfg.log_sinks || [])
+        .flat()
+        .find((arg) => typeof arg === "string" && arg.endsWith(".jsonl"));
+      const LOG_TAIL_BYTES = 256 * 1024;
+      express_inst.get("/log", (req, res) => {
+        if (!log_file || !fs_regular.existsSync(log_file)) return res.json([]);
+        const fd = fs_regular.openSync(log_file, "r");
+        try {
+          const size = fs_regular.fstatSync(fd).size;
+          const start = Math.max(0, size - LOG_TAIL_BYTES);
+          const buffer = Buffer.alloc(size - start);
+          fs_regular.readSync(fd, buffer, 0, buffer.length, start);
+          const lines = buffer.toString("utf8").split("\n");
+          //a cut through the middle of the file leaves a partial first line
+          if (start > 0) lines.shift();
+          res.json(
+            lines
+              .filter((line) => line.trim())
+              .slice(-500)
+              .map((line) => {
+                try {
+                  const { pid, hostname, ...shown } = JSON.parse(line);
+                  return shown;
+                } catch (e) {
+                  return { msg: line };
+                }
+              }),
+          );
+        } finally {
+          fs_regular.closeSync(fd);
+        }
+      });
+      log.info(
+        { type: "live_map", port: cfg.web_app.port },
+        `Live map on http://localhost:${cfg.web_app.port}`,
+      );
     }
-    let express_inst = bwi_instance.router;
     if (cfg.web_app && cfg.web_app.expose_CODE) {
       if (!express_inst) {
         express_inst = express();
@@ -311,7 +422,6 @@ function migrate_old_storage(path, localStorage) {
       sess: sess,
       cid: char.id,
       script_file: char_block.script,
-      enable_map: !!(cfg.web_app && cfg.web_app.enable_minimap),
       early_login: !!cfg.early_login,
       cname: char_name,
       clid: ctype_to_clid[char.type] || -1,
@@ -326,13 +436,23 @@ function migrate_old_storage(path, localStorage) {
 
     result.stdout.pipe(process.stdout);
     result.stderr.pipe(process.stderr);
+    readline.createInterface({ input: result.stdout }).on("line", (line) => {
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch (e) {
+        return;
+      }
+      const lines = (live_logs[char_name] = live_logs[char_name] || []);
+      //the whole pino entry, so the page can print it the way LogPrinter does
+      const { pid, hostname, ...shown } = entry;
+      lines.push(shown);
+      lines.splice(0, lines.length - LIVE_LOG_LINES);
+      live_logs_ver++;
+    });
     char_block.instance = result;
     result.on("exit", () => {
-      if (char_block.monitor) {
-        //close monitor
-        char_block.monitor.destroy();
-        char_block.monitor = null;
-      }
+      delete live_beats[char_name];
       login_turn_dequeue(result);
       login_turn_release(result, "exited");
       char_block.connected = false;
@@ -351,6 +471,26 @@ function migrate_old_storage(path, localStorage) {
           break;
         case "initialized":
           break;
+        case "stat_beat": {
+          const now = Date.now();
+          const stamp = (list, fresh) =>
+            list
+              .filter((x) => now - x.at < LIVE_HIT_KEEP_MS)
+              .concat(
+                (fresh || []).map((x) => ({ ...x, seq: ++live_hit_seq, at: now, by: char_name })),
+              );
+          live_hits = stamp(live_hits, m.hits);
+          live_actions = stamp(live_actions, m.actions);
+          live_texts = stamp(live_texts, m.texts);
+          live_fx = stamp(live_fx, m.fx);
+          delete m.actions;
+          delete m.texts;
+          delete m.fx;
+          if (live_history) live_history.add_hits(char_name, m.hits || []);
+          delete m.hits;
+          live_beats[char_name] = m;
+          break;
+        }
         case "login_turn_request":
           login_turn_request(char_name, result);
           break;
@@ -472,15 +612,6 @@ function migrate_old_storage(path, localStorage) {
           break;
       }
     });
-    if (bwi_instance.publisher) {
-      char_block.monitor = monitoring_util.create_monitor_ui(
-        bwi_instance,
-        char_name,
-        char_block,
-        cfg.web_app.enable_minimap,
-      );
-    }
-
     return result;
   }
   //TODO beta new logic for #5

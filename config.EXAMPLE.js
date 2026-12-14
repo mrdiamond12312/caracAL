@@ -39,12 +39,8 @@ module.exports = {
     ["node", "./standalones/LogPrinter.js"],
   ],
   web_app: {
-    //enables the monitoring dashboard
-    enable_bwi: false,
-    //enables the minimap in dashboard
-    //setting this to true implicitly
-    //enables the dashboard
-    enable_minimap: false,
+    //serves the live map of your characters, build it once with: pnpm build-web
+    enable_live_map: false,
     //exposes the CODE directory via http
     //this lets you load and debug outside of caracAL
     expose_CODE: false,

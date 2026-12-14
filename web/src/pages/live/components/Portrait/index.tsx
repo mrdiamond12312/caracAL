@@ -1,0 +1,123 @@
+import React, { useEffect, useRef } from 'react';
+
+import { DIRECTION } from '@/const/live';
+import { drawCharacter, drawSprite, spriteHeight } from '@/utils/sprites';
+
+export type TPortraitProps = {
+  skin: string;
+  cx: Record<string, string>;
+  isDead?: boolean;
+  /** display size, the pixels stay crisp at any of them */
+  className?: string;
+};
+
+const SIZE = 28;
+// leaves room above the head for hats
+const TOP_MARGIN = 6;
+
+/** The character's head and shoulders in their cosmetics, facing right */
+export const Portrait: React.FC<TPortraitProps> = ({ skin, cx, isDead, className = '' }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    // cosmetic sheets load one by one, so repaint until the last one lands
+    const paint = () => {
+      // the repaint timer can outlive the canvas by a tick
+      const ctx = canvasRef.current?.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      const feet = spriteHeight(skin) + TOP_MARGIN;
+      drawCharacter(ctx, { skin, cx }, 1, DIRECTION.right, SIZE / 2, feet);
+    };
+    paint();
+    const timer = setInterval(paint, 500);
+    return () => clearInterval(timer);
+  }, [skin, JSON.stringify(cx)]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={SIZE}
+      height={SIZE}
+      className={`${className} [image-rendering:pixelated] transition-[width,height] ${
+        isDead ? 'grayscale opacity-60' : ''
+      }`}
+    />
+  );
+};
+
+export type TMonsterPortraitProps = {
+  mtype: string;
+  className?: string;
+};
+
+/** A monster's standing frame, facing right, fitted into its box */
+export const MonsterPortrait: React.FC<TMonsterPortraitProps> = ({ mtype, className = '' }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const skin = G.monsters[mtype]?.skin || mtype;
+    const paint = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const height = spriteHeight(skin);
+      if (!height) return;
+      // square canvas as big as the frame, so tall bosses and tiny goos both fit
+      canvas.width = canvas.height = Math.max(height, 24);
+      const ctx = canvas.getContext('2d')!;
+      drawSprite(ctx, skin, 1, DIRECTION.right, canvas.width / 2, canvas.height);
+    };
+    paint();
+    const timer = setInterval(paint, 500);
+    return () => clearInterval(timer);
+  }, [mtype]);
+
+  return (
+    <canvas ref={canvasRef} className={`${className} object-contain [image-rendering:pixelated]`} />
+  );
+};
+
+export type TCharacterDollProps = {
+  beat: Pick<API.TBeat, 'skin' | 'cx' | 'slots' | 'rip'>;
+  className?: string;
+};
+
+// world px around the feet: room for tall hats and weapons held out
+const DOLL_W = 48;
+const DOLL_H = 64;
+const DOLL_FEET = 58;
+// drawn at the client's 2x, so weapon glows keep their detail
+const DOLL_RES = 2;
+
+/** The whole character in its gear, facing the viewer, like a paper doll beside the equipment */
+export const CharacterDoll: React.FC<TCharacterDollProps> = ({ beat, className = '' }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const latest = useRef(beat);
+  latest.current = beat;
+
+  useEffect(() => {
+    // sheets load one by one and some hats animate, so keep repainting
+    const paint = () => {
+      const ctx = canvasRef.current?.getContext('2d');
+      if (!ctx) return;
+      const { skin, cx, slots } = latest.current;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, DOLL_W * DOLL_RES, DOLL_H * DOLL_RES);
+      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(DOLL_RES, 0, 0, DOLL_RES, 0, 0);
+      drawCharacter(ctx, { skin, cx, slots }, 1, DIRECTION.down, DOLL_W / 2, DOLL_FEET);
+    };
+    paint();
+    const timer = setInterval(paint, 250);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={DOLL_W * DOLL_RES}
+      height={DOLL_H * DOLL_RES}
+      className={`${className} [image-rendering:pixelated] ${beat.rip ? 'grayscale opacity-60' : ''}`}
+    />
+  );
+};

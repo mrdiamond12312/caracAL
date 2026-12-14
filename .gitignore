@@ -18,3 +18,6 @@
 !/TYPECODE/README.md
 !/TYPECODE/caracAL/
 /TYPECODE.out/*
+/web/dist/
+/web/node_modules/
+/web/public/fonts/
