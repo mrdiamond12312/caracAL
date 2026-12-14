@@ -122,7 +122,13 @@ export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
     .filter((entity) => !ownNames.includes(entity.id) && !entity.rip)
     .sort((a, b) => distance(a, me) - distance(b, me));
   const players = around.filter((entity) => !entity.mtype).slice(0, MAX_PLAYERS);
-  const monsters = around.filter((entity) => entity.mtype).slice(0, MAX_MONSTERS);
+  const monsters = around
+    .filter((entity) => entity.mtype)
+    .sort((lhs, rhs) => {
+      if (lhs.max_hp === rhs.max_hp) return rhs.hp - lhs.hp;
+      return rhs.max_hp - lhs.max_hp;
+    })
+    .slice(0, MAX_MONSTERS);
   if (!players.length && !monsters.length) return null;
   const heading = (text: string) => (
     <div className="pl-2 font-title small-caps text-sm text-neutral-300 [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
