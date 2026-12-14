@@ -13,7 +13,7 @@ export type TLogFeedProps = {
 export const LogFeed: React.FC<TLogFeedProps> = ({ name, lines, onZoom }) => (
   <div className="bg-hud-panel/80 backdrop-blur-sm border-r-4 border-hud-accent p-2 font-title">
     <div className="flex items-center mb-1">
-      <span className="small-caps text-base text-hud-accent">{name ?? '—'} log</span>
+      <span className="small-caps text-base text-hud-accent">caracAL thread's logs</span>
       <button
         type="button"
         onClick={onZoom}

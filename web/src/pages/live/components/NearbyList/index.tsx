@@ -11,8 +11,8 @@ export type TNearbyListProps = {
   ownNames: string[];
 };
 
-const MAX_PLAYERS = 4;
-const MAX_MONSTERS = 6;
+const MAX_PLAYERS = 99;
+const MAX_MONSTERS = 99;
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y);
