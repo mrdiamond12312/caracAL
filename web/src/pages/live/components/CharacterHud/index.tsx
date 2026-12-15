@@ -74,7 +74,13 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
     >
       {/* the bars' longest width is reserved, so the gear column lines up across cards */}
       <div className={`flex items-end ${showGear ? 'w-[392px]' : ''}`}>
-        <Portrait skin={beat.skin} cx={beat.cx} isDead={beat.rip} className="w-[84px] h-[84px]" />
+        <Portrait
+          skin={beat.skin}
+          cx={beat.cx}
+          isDead={beat.rip}
+          isOutlined={isFocused}
+          className="w-[84px] h-[84px]"
+        />
         <div
           className={`-ml-3 flex flex-col gap-1 pb-2 -rotate-2 origin-left transition-[width] duration-300 ${
             isFocused ? 'w-80' : 'w-56'
@@ -95,7 +101,8 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
               {name}
             </span>
             {isPinned && <PushPin weight="fill" size={14} className="shrink-0 text-hud-accent" />}
-            <span className="ml-auto shrink-0 text-hud-accent">Lv {beat.level}</span>
+            <span className="ml-auto shrink-0 text-sm text-neutral-400">{Math.round(beat.ping)}ms</span>
+            <span className="shrink-0 text-hud-accent">Lv {beat.level}</span>
             <span className="shrink-0 text-neutral-400">
               {((100 * beat.xp) / beat.max_xp).toFixed(1)}%
             </span>
@@ -112,6 +119,7 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
               taperTop={HP_TAPER}
               segments={10}
               shimmer={isFocused}
+              isOutlined={isFocused}
               label={
                 beat.rip ? (
                   <Skull weight="fill" className="text-hud-hp" />
@@ -128,6 +136,7 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
               cutBottom={MP_CUT}
               taperBottom={6}
               shimmer={isFocused}
+              isOutlined={isFocused}
               label={isFocused && `${beat.mp}/${beat.max_mp}`}
             />
           </div>

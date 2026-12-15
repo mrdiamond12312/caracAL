@@ -7,6 +7,8 @@ export type TPortraitProps = {
   skin: string;
   cx: Record<string, string>;
   isDead?: boolean;
+  /** thick neon-yellow outline that follows the sprite's shape */
+  isOutlined?: boolean;
   /** display size, the pixels stay crisp at any of them */
   className?: string;
 };
@@ -16,7 +18,13 @@ const SIZE = 28;
 const TOP_MARGIN = 6;
 
 /** The character's head and shoulders in their cosmetics, facing right */
-export const Portrait: React.FC<TPortraitProps> = ({ skin, cx, isDead, className = '' }) => {
+export const Portrait: React.FC<TPortraitProps> = ({
+  skin,
+  cx,
+  isDead,
+  isOutlined,
+  className = '',
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -39,6 +47,15 @@ export const Portrait: React.FC<TPortraitProps> = ({ skin, cx, isDead, className
       ref={canvasRef}
       width={SIZE}
       height={SIZE}
+      style={
+        isOutlined
+          ? {
+              // stacked 2px shadows draw a hard edge, the blurred ones the neon
+              filter:
+                'drop-shadow(2px 0 0 #f6ff00) drop-shadow(-2px 0 0 #f6ff00) drop-shadow(0 2px 0 #f6ff00) drop-shadow(0 -2px 0 #f6ff00) drop-shadow(0 0 5px #f6ff00)',
+            }
+          : undefined
+      }
       className={`${className} [image-rendering:pixelated] transition-[width,height] ${
         isDead ? 'grayscale opacity-60' : ''
       }`}

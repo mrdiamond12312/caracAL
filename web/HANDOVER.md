@@ -62,7 +62,7 @@ To update from enhance-comm-ui:
 
 - Edit only on an explicit request; propose first when the user only reports something. Keep promised scope honest.
 - Type scale: 16 px base, title ×1.5 (24 px), subtitle ×1.25, caption 14 px. Small caps instead of all-caps.
-- Fonts: Inpin Hongmengti (`web/public/fonts/`, gitignored, copied from the user's fonts) for titles, log, panels and combat text. Helvetica for the rest. No mono font.
+- Fonts: Inpin Hongmengti (`web/public/fonts/`, gitignored, copied from the user's fonts) everywhere (`font-sans` is Inpin since 2026-12-15). No mono font. Panel text never larger than the tab labels (16 px).
 - HUD: Deadlock-style tilt and wedge bars that narrow toward the portrait. The selected character gets longer bars and a moving shimmer, not a bigger card. Name row with an outline, not a shadow. No box around cards.
 - Colours: class colours come from enhance-comm-ui `colors.ts`. HP fill blends orange to yellow with a glow. No top-edge sheen on bars.
 

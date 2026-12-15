@@ -1,3 +1,5 @@
+import { directionOf } from '@/utils/sprites';
+
 import type { TAnchor } from './ecuCombatText';
 import type { TFxEngine } from './fx';
 
@@ -143,10 +145,22 @@ export const createStateFx = (fx: TFxEngine) => {
 
   return (entity: API.TEntity, anchor: TAnchor) => {
     const id = entity.id;
+    const channel = entity.c?.fishing || entity.c?.mining || entity.c?.pickpocket;
+    if (channel && fx.channelSwing(id) && entity.c?.mining) {
+      // assassin_smoke at the pickaxe's swing step 8, beside the body when facing sideways
+      const side = { 1: -10, 2: 10 }[directionOf(entity.angle) as 1 | 2] ?? 0;
+      fx.mapEffect('explode_p', anchor.x + side, anchor.y - 8, 8 * 16.6);
+    }
     const town = !!entity.c?.town;
     if (town && !fx.hasAnim(id, 'transport')) fx.startAnim(id, 'transport');
     if (!town && fx.hasAnim(id, 'transport') && !entity.tp) fx.stopAnim(id, 'transport');
-    if (entity.tp && !seenTp.has(id)) seenTp.add(id), fx.startAnim(id, 'transport', { once: true });
+    // the client's appearing: transport runs until the alpha is back to 1, at most 900ms
+    if (entity.tp && !seenTp.has(id)) {
+      seenTp.add(id);
+      fx.startAnim(id, 'transport');
+      fx.startFade(id, 'appear');
+      setTimeout(() => fx.stopAnim(id, 'transport'), 170);
+    }
     if (!entity.tp) seenTp.delete(id);
     for (const [key, anim, mode] of CONDITION_ANIMS) {
       const on = !!entity.s?.[key];
@@ -164,7 +178,8 @@ export const createStateFx = (fx: TFxEngine) => {
     else if (!reviving && fx.hasAnim(id, 'revival')) fx.stopAnim(id, 'revival'), fx.startAnim(id, 'heal');
     if (entity.s?.magiport) fx.startFade(id, 'magiport');
     else if (entity.s?.blink) fx.startFade(id, 'blink');
-    else fx.stopFade(id);
+    else if (town) fx.startFade(id, 'town');
+    else if (!seenTp.has(id)) fx.stopFade(id);
     const motion = entity.motion;
     if (motion?.id && seenMotion.get(id) !== motion.id) {
       seenMotion.set(id, motion.id);

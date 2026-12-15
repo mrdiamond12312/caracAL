@@ -77,12 +77,12 @@ export const LogLine: React.FC<TLogLineProps> = ({ line, isFull }) => {
           </span>
         </>
       )}
-      <span className="text-neutral-500">
+      <span className="text-neutral-400">
         {line.type ?? 'unspecified'}
         {line.func ? `.${line.func}()` : ''}{' '}
       </span>
       <span className={(line.col && COL_COLOR[line.col]) || levelColor}>{text}</span>
-      {extras && <span className="text-neutral-500"> {extras}</span>}
+      {extras && <span className="text-neutral-400"> {extras}</span>}
     </div>
   );
 };

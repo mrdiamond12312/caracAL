@@ -116,14 +116,37 @@ const MonsterRow: React.FC<{ entity: API.TEntity; ownNames: string[] }> = ({
 // rows wrap into 2 columns, 3 on screens wide enough to keep the map's middle clear
 const COLUMNS = 'grid grid-cols-2 min-[1800px]:grid-cols-3 pb-4 gap-x-3 gap-y-1 w-max';
 
-/** Players and monsters around the focused character, nearest first */
+/** Players by party (chief's name), then by owner and level; players with no party last */
+const groupByParty = (players: API.TEntity[]) => {
+  const parties = new Map<string, API.TEntity[]>();
+  for (const player of players) {
+    const party = player.party ?? '';
+    parties.set(party, [...(parties.get(party) ?? []), player]);
+  }
+  return [...parties.entries()]
+    .sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)))
+    .map(([party, members]) => [
+      party,
+      members.sort(
+        (a, b) =>
+          (a.owner ?? '').localeCompare(b.owner ?? '') ||
+          (b.level ?? 0) - (a.level ?? 0) ||
+          (a.name ?? '').localeCompare(b.name ?? ''),
+      ),
+    ] as const);
+};
+
+/** Players around the focused character by party, and the monsters that have a target */
 export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
-  const around = me.entities
-    .filter((entity) => !ownNames.includes(entity.id) && !entity.rip)
-    .sort((a, b) => distance(a, me) - distance(b, me));
-  const players = around.filter((entity) => !entity.mtype).slice(0, MAX_PLAYERS);
+  const around = me.entities.filter((entity) => !ownNames.includes(entity.id) && !entity.rip);
+  const players = groupByParty(
+    around
+      .filter((entity) => !entity.mtype)
+      .sort((a, b) => distance(a, me) - distance(b, me))
+      .slice(0, MAX_PLAYERS),
+  );
   const monsters = around
-    .filter((entity) => entity.mtype)
+    .filter((entity) => entity.mtype && entity.target)
     .sort((lhs, rhs) => {
       if (lhs.max_hp === rhs.max_hp) return rhs.hp - lhs.hp;
       return rhs.max_hp - lhs.max_hp;
@@ -137,13 +160,17 @@ export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
   );
   return (
     <div className="flex flex-col gap-1 mt-2 -rotate-2 origin-left">
-      {players.length > 0 && heading('Players')}
-      <div className={COLUMNS}>
-        {players.map((entity) => (
-          <PlayerRow key={entity.id} entity={entity} />
-        ))}
-      </div>
-      {monsters.length > 0 && heading('Monsters')}
+      {players.map(([party, members]) => (
+        <React.Fragment key={party || '-'}>
+          {heading(party ? `Party · ${party}` : 'No party')}
+          <div className={COLUMNS}>
+            {members.map((entity) => (
+              <PlayerRow key={entity.id} entity={entity} />
+            ))}
+          </div>
+        </React.Fragment>
+      ))}
+      {monsters.length > 0 && heading('Fighting')}
       <div className={COLUMNS}>
         {monsters.map((entity) => (
           <MonsterRow key={entity.id} entity={entity} ownNames={ownNames} />

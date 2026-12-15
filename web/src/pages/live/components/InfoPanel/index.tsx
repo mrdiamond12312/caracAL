@@ -30,22 +30,41 @@ const Empty: React.FC<{ text: string }> = ({ text }) => (
 );
 
 const BankTab: React.FC<{ storage: API.TStorage }> = ({ storage }) => {
+  const [query, setQuery] = useState('');
   const bank = parse(storage.local[BANK_CACHE_KEY] ?? storage.session[BANK_CACHE_KEY]);
   if (!bank || typeof bank !== 'object') return <Empty text="no bankCache stored yet" />;
   const packs = Object.keys(bank)
     .filter((key) => key.startsWith('items') && Array.isArray(bank[key]))
     .sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)));
+  const needle = query.trim().toLowerCase();
+  // the item's id or its game name, either one
+  const isMatch = needle
+    ? (item: NonNullable<API.TItem>) =>
+        item.name.toLowerCase().includes(needle) ||
+        String(G.items[item.name]?.name ?? '').toLowerCase().includes(needle)
+    : undefined;
   return (
     <div className="flex flex-col gap-2">
-      {bank.gold !== undefined && (
-        <div className="font-bold text-hud-accent">{Number(bank.gold).toLocaleString()} gold</div>
-      )}
-      {packs.map((pack) => (
-        <div key={pack}>
-          <div className="small-caps text-neutral-400">{pack}</div>
-          <ItemGrid items={bank[pack]} />
-        </div>
-      ))}
+      <div className="flex items-center gap-2">
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="search by item id or name"
+          className="flex-1 px-2 py-0.5 bg-black/50 border border-neutral-600 text-body text-neutral-100 outline-none focus:border-hud-accent"
+        />
+        {bank.gold !== undefined && (
+          <span className="text-hud-accent">{Number(bank.gold).toLocaleString()} gold</span>
+        )}
+      </div>
+      {packs.map((pack) => {
+        if (isMatch && !bank[pack].some((item: API.TItem) => item && isMatch(item))) return null;
+        return (
+          <div key={pack}>
+            <div className="small-caps text-caption text-neutral-400">{pack}</div>
+            <ItemGrid items={bank[pack]} isMatch={isMatch} />
+          </div>
+        );
+      })}
     </div>
   );
 };

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { VIEW } from '@/const/live';
 import { THEMES, TTheme } from '@/const/theme';
 import { useLiveFeed } from '@/hooks/useLiveFeed';
+import { usePing } from '@/hooks/usePing';
 import { useRollingDps } from '@/hooks/useRollingDps';
 import { useStorage } from '@/hooks/useStorage';
 import { useTheme } from '@/hooks/useTheme';
@@ -19,6 +20,7 @@ import { useFocus } from './hooks/useFocus';
 const LivePage: React.FC = () => {
   const { feed, feedRef, isConnected } = useLiveFeed();
   const storage = useStorage();
+  const ping = usePing();
   const rollingDps = useRollingDps(feed.hits);
   const { theme, themeHandler } = useTheme();
   const names = Object.keys(feed.beats).sort();
@@ -116,6 +118,9 @@ const LivePage: React.FC = () => {
             </option>
           ))}
         </select>
+        <span title="browser → dashboard round trip" className="text-neutral-400">
+          {ping === undefined ? 'offline' : `${ping}ms`}
+        </span>
         {beat && (
           <span>
             {G.maps[beat.map]?.name ?? beat.map} · {Math.round(beat.x)}, {Math.round(beat.y)}

@@ -147,10 +147,10 @@ const Card: React.FC<{ store: string; storeKey: string; value: string }> = ({
       className="flex items-baseline justify-between px-5 pt-1 bg-hud-accent/15"
       style={{ clipPath: TITLE_MASK }}
     >
-      <span className="small-caps text-subtitle text-hud-accent">{titleOf(storeKey)}</span>
+      <span className="small-caps text-body text-hud-accent">{titleOf(storeKey)}</span>
       <span className="text-caption text-neutral-500">{store}</span>
     </div>
-    <div className="px-5 pt-1.5 pb-2.5 text-body bg-black/35" style={{ clipPath: CONTENT_MASK }}>
+    <div className="px-5 pt-1 pb-2 text-caption bg-black/35" style={{ clipPath: CONTENT_MASK }}>
       <Value value={parse(value)} />
     </div>
   </div>
@@ -173,7 +173,7 @@ export const StorageTab: React.FC<TStorageTabProps> = ({ storage }) => {
         if (!cards.length) return null;
         return (
           <section key={title} className="flex flex-col gap-1.5">
-            <h3 className="small-caps text-title text-center text-neutral-200">{title}</h3>
+            <h3 className="small-caps text-body text-center text-neutral-400 border-b border-white/10">{title}</h3>
             {cards.map(([store, key, value]) => (
               <Card key={store + key} store={store} storeKey={key} value={value} />
             ))}

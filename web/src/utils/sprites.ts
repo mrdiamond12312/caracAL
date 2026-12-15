@@ -185,17 +185,68 @@ const baseGrade = (def: any) => {
   return (def.grades || [9, 10, 11, 12]).filter((at: number) => at <= 0).length;
 };
 
+export type TGlow = { distance: number; strength: number; color: string };
+
 /** game.js item_upgrade_glow: glows once level + base grade reaches 10, stronger to +13 */
-const glowOf = (name: string, level = 0) => {
-  const def = G.items[name];
+export const glowOf = (item?: { name: string; level?: number } | null): TGlow | undefined => {
+  const def = item && G.items[item.name];
+  if (!def) return undefined;
+  const level = item.level ?? 0;
   const grade = Math.min(baseGrade(def), 4);
   if (level + grade < 10) return undefined;
   const lvl = Math.min(level, 13);
   return {
     distance: 8 + (lvl + [1, 1.5, 2, 2, 2][grade] - 10) * 3,
     strength: 4 + (lvl + [1.5, 1.75, 2, 2, 2][grade] - 10) * 2,
-    color: G.items[name].cx?.accent || '#DBDBBF',
+    color: def.cx?.accent || '#DBDBBF',
   };
+};
+
+/**
+ * pixi-filters' GlowFilter (outer glow only) run on a canvas: the shader walks rays
+ * 10/distance rad apart, each step weighted (distance - r), and the weighted share of
+ * covered pixels times `strength` is the glow's alpha. Pad the source by `distance` first.
+ */
+export const applyGlow = (src: HTMLCanvasElement, glow: TGlow) => {
+  const { width, height } = src;
+  const data = src.getContext('2d')!.getImageData(0, 0, width, height);
+  const out = new ImageData(width, height);
+  // pixi-filters 2.6 (the client's): rings 1..distance, unrounded distance, quality 0.1
+  const d = glow.distance;
+  const taps: [number, number, number][] = [];
+  let weight = 0;
+  for (let angle = 0; angle <= Math.PI * 2; angle += 10 / d)
+    for (let r = 1; r <= d; r++) {
+      taps.push([Math.round(Math.cos(angle) * r), Math.round(Math.sin(angle) * r), d - r]);
+      weight += d - r;
+    }
+  const [gr, gg, gb] = [1, 3, 5].map((at) => parseInt(glow.color.slice(at, at + 2), 16));
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const at = (y * width + x) * 4;
+      const own = data.data[at + 3] / 255;
+      let covered = 0;
+      if (own < 1)
+        for (const [dx, dy, w] of taps) {
+          const px = x + dx;
+          const py = y + dy;
+          if (px >= 0 && py >= 0 && px < width && py < height)
+            covered += w * data.data[(py * width + px) * 4 + 3];
+        }
+      const glowA = Math.min(1, ((covered / 255) / weight) * glow.strength * (1 - own));
+      const alpha = Math.min(1, own + glowA);
+      if (!alpha) continue;
+      const mix = glowA / alpha;
+      out.data[at] = data.data[at] * (1 - mix) + gr * mix;
+      out.data[at + 1] = data.data[at + 1] * (1 - mix) + gg * mix;
+      out.data[at + 2] = data.data[at + 2] * (1 - mix) + gb * mix;
+      out.data[at + 3] = alpha * 255;
+    }
+  const result = document.createElement('canvas');
+  result.width = width;
+  result.height = height;
+  result.getContext('2d')!.putImageData(out, 0, 0);
+  return result;
 };
 
 const weaponCache = new Map<string, HTMLCanvasElement>();
@@ -211,8 +262,8 @@ const weaponSprite = (name: string, level: number | undefined, swinging: boolean
   if (cached) return cached;
   const icon = weaponIcon(name, swinging);
   if (!isReady(icon.image)) return undefined;
-  const glow = glowOf(name, level);
-  const pad = glow ? glow.distance + 4 : 4;
+  const glow = glowOf({ name, level });
+  const pad = glow ? Math.ceil(glow.distance) + 4 : 4;
   const size = 20 * FILTER_RES + pad * 2;
   const paint = (color?: string) => {
     const canvas = document.createElement('canvas');
@@ -223,17 +274,11 @@ const weaponSprite = (name: string, level: number | undefined, swinging: boolean
     if (color) (c.globalCompositeOperation = 'source-in'), (c.fillStyle = color), c.fillRect(0, 0, size, size);
     return canvas;
   };
-  const out = paint();
-  const ctx = out.getContext('2d')!;
-  ctx.globalCompositeOperation = 'destination-over';
-  if (glow) {
-    const shape = paint(glow.color);
-    // only the shadow lands on the canvas, stacked until it is as strong as the filter's
-    ctx.shadowColor = glow.color;
-    ctx.shadowBlur = glow.distance;
-    ctx.shadowOffsetX = size;
-    for (let pass = 0; pass < Math.ceil(glow.strength / 3); pass++) ctx.drawImage(shape, -size, 0);
-  } else {
+  let out = paint();
+  if (glow) out = applyGlow(out, glow);
+  else {
+    const ctx = out.getContext('2d')!;
+    ctx.globalCompositeOperation = 'destination-over';
     const shape = paint('#444444');
     for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2]])
       ctx.drawImage(shape, dx, dy);

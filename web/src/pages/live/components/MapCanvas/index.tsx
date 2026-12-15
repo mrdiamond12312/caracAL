@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 
 import { MAP_SCALE } from '@/const/live';
+import { glowOf } from '@/utils/sprites';
 
 import { drawEntities, drawNpcs, readPalette } from './helpers/drawEntities';
 import { getMapCanvas } from './helpers/drawMap';
@@ -126,7 +127,9 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
       }
 
       const newHits = freshHits(hits, focus);
-      projectiles.ingest(newActions);
+      projectiles.ingest(newActions, (id) =>
+        glowOf(entities.find((entity) => entity.id === id)?.slots?.mainhand),
+      );
       projectiles.land(newHits);
       projectiles.draw(ctx, anchors);
       for (const hit of newHits) {

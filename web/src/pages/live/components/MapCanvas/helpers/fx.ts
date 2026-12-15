@@ -9,9 +9,9 @@ import type { TAnchor } from './ecuCombatText';
 
 type TAnim = { name: string; start: number; mode?: 'stun'; once?: boolean };
 type TEmblem = { name: string; start: number; frames: number };
-type TPose = { direction: number; until: number; attackAt: number; nudge: number; source?: string };
+type TPose = { direction?: number; until: number; attackAt: number; nudge: number; source?: string };
 type TMapEffect = { name: string; x: number; y: number; start: number };
-type TFade = { kind: 'magiport' | 'blink'; start: number };
+type TFade = { kind: 'magiport' | 'blink' | 'town' | 'appear'; start: number };
 type TLine = { x1: number; y1: number; x2: number; y2: number; color: string; size: number; start: number };
 
 // the client's d_line palette
@@ -95,6 +95,19 @@ export const createFx = () => {
   };
 
   /**
+   * game.js player_effects_logic: a fishing, mining or pickpocket channel restarts the weapon
+   * swing whenever none runs, without turning or nudging the body.
+   * @returns true when a new swing started
+   */
+  const channelSwing = (id: string) => {
+    const state = poses.get(id);
+    const now = Date.now();
+    if (state && now - state.attackAt < 10 * SWING_STEP_MS) return false;
+    poses.set(id, { until: now + 10 * SWING_STEP_MS, attackAt: now, nudge: 0 });
+    return true;
+  };
+
+  /**
    * @returns the facing, body nudge and weapon swing step the client would show now
    */
   const pose = (id: string, moving?: boolean) => {
@@ -106,6 +119,7 @@ export const createFx = () => {
     // pushed 2m toward the target, back m at 60ms, home at 120ms
     const push = age < 60 ? 2 * state.nudge : age < 120 ? state.nudge : 0;
     const dir = state.source === 'partyheal' ? 0 : state.direction;
+    if (dir === undefined) return { direction: undefined, swing: swing < 10 ? swing : undefined, dx: 0, dy: 0 };
     const dx = dir === 1 ? -push : dir === 2 ? push : 0;
     const dy = dir === 0 ? push : dir === 3 ? -push : 0;
     return {
@@ -130,7 +144,10 @@ export const createFx = () => {
     let alpha = s?.invis ? 0.5 : s?.phasedout ? 0.8 : 1;
     let grow = 0;
     const fade = fades.get(id);
-    if (fade?.kind === 'magiport') {
+    // game.js alpha_logic: town() fades to half by 0.0025 a frame, a teleport arrival rises from half by 0.05
+    if (fade?.kind === 'town') alpha = Math.max(0.5, 1 - 0.0025 * ((Date.now() - fade.start) / 16.6));
+    else if (fade?.kind === 'appear') alpha = Math.min(1, 0.5 + 0.05 * ((Date.now() - fade.start) / 16.6));
+    else if (fade?.kind === 'magiport') {
       const step = Math.min(15, Math.floor((Date.now() - fade.start) / 16));
       (alpha -= 0.05 * step), (grow = -step);
     } else if (fade?.kind === 'blink') {
@@ -174,17 +191,24 @@ export const createFx = () => {
         const step = (ASPEED[def.aspeed] ?? 2) * 16.5;
         const frame = Math.floor((now - anim.start) / step);
         if (frame >= def.frames && (!continuous || anim.once)) return false;
-        let w = anchor.w;
-        let h = anchor.h;
+        // functions.js start_animation's sizing, branch for branch: a continuous one keeps
+        // its strip's own width and only takes 95% of the body's height
+        const W = anchor.w;
+        const H = anchor.h;
+        let w = fw;
+        let h = fh;
         let y = 0;
-        if (anim.mode === 'stun') (w = Math.round((w * 2) / 3)), (h = Math.round(h / 3)), (y = -anchor.h + 8);
-        else if (def.exact) (w = fw), (h = fh);
-        else if (def.continuous) h = Math.round(h * 0.95);
+        if (anim.mode === 'stun') (w = Math.round((W * 2) / 3)), (h = Math.round(H / 3)), (y = -H + 8);
+        if (def.exact || def.bubble) {
+          // the strip's own size
+        } else if (def.continuous) h = Math.round(H * 0.95);
         else if (def.proportional) {
-          if ((fh * w) / fw > h) w = Math.ceil((fw * h) / fh);
-          else h = Math.ceil((fh * w) / fw);
-        } else if (def.size) (w = Math.round(w * def.size)), (h = Math.round(h * def.size));
-        if (def.above) y = -anchor.h - (def.y || 0);
+          if ((fh * W) / fw > H) (h = H), (w = Math.ceil((fw * H) / fh));
+          else (h = Math.ceil((fh * W) / fw)), (w = W);
+        } else if (def.size) (w = Math.round(W * def.size)), (h = Math.round(H * def.size));
+        else (w = W), (h = H);
+        if (def.above) y = -H - (def.y || 0);
+        else if (def.bubble) y = -27;
         else if (def.y) y = -def.y;
         ctx.globalAlpha = def.alpha || 0.5;
         ctx.drawImage(image, (frame % def.frames) * fw, 0, fw, fh, anchor.x - w / 2, anchor.y + y - h, w, h);
@@ -241,7 +265,7 @@ export const createFx = () => {
     lines = [];
   };
 
-  return { startAnim, stopAnim, hasAnim, startEmblem, startFade, stopFade, look, mapEffect, line, attack, pose, drawUnder, drawOver, drawMap, clear };
+  return { channelSwing, startAnim, stopAnim, hasAnim, startEmblem, startFade, stopFade, look, mapEffect, line, attack, pose, drawUnder, drawOver, drawMap, clear };
 };
 
 export type TFxEngine = ReturnType<typeof createFx>;

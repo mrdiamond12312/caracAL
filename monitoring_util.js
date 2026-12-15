@@ -50,6 +50,9 @@ function pack_entity(ent) {
     mp: ent.mp,
     max_mp: ent.max_mp,
     level: ent.level,
+    //players: the party's chief and the account owner, which the nearby list groups by
+    party: ent.party,
+    owner: ent.owner,
     pdps: ent.pdps,
     s: ent.s,
     target: ent.target,

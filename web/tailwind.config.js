@@ -1,6 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.tsx'],
+  // .ts too: class names also live in const/ (LOG_LEVEL_COLOR) and helpers
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       // every color comes from the active theme in global.css
@@ -37,7 +38,8 @@ export default {
       fontFamily: {
         // the font is bold by design, so title text never asks for a weight
         title: ['"Inpin Hongmengti"', 'Helvetica', 'Arial', 'sans-serif'],
-        sans: ['Helvetica', 'Arial', 'sans-serif'],
+        // Inpin everywhere, the user's call (2026-12-15)
+        sans: ['"Inpin Hongmengti"', 'Helvetica', 'Arial', 'sans-serif'],
       },
     },
   },

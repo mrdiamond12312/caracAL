@@ -20,6 +20,8 @@ declare namespace API {
     mp?: number;
     max_mp?: number;
     level?: number;
+    party?: string;
+    owner?: string;
     pdps?: number;
     s?: TConditions;
     target?: string;

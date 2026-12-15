@@ -16,6 +16,8 @@ export type TStaggerBarProps = {
   segments?: number;
   /** a band of light sliding along the bar, marks the selected character */
   shimmer?: boolean;
+  /** thick neon-yellow frame, marks the selected character */
+  isOutlined?: boolean;
   /** CSS colour of a glow around the filled part */
   glow?: string;
   /** drawn over the bar, right-aligned */
@@ -53,6 +55,7 @@ export const StaggerBar: React.FC<TStaggerBarProps> = ({
   cutBottom = 6,
   segments = 0,
   glow,
+  isOutlined,
   shimmer,
   label,
 }) => {
@@ -66,14 +69,17 @@ export const StaggerBar: React.FC<TStaggerBarProps> = ({
   const width = `calc(${percent / 100} * (100% - ${cutTop}px))`;
 
   return (
-    <div className={`relative ${className}`}>
+    <div
+      className={`relative ${className}`}
+      style={isOutlined ? { filter: 'drop-shadow(0 0 3px #f6ff00)' } : undefined}
+    >
       {/* clip-path drops CSS borders, so the border is the same shape drawn behind */}
       <div
-        className="absolute inset-0 bg-black"
+        className={`absolute inset-0 ${isOutlined ? 'bg-[#f6ff00]' : 'bg-black'}`}
         style={{ clipPath: frameMask(cutTop, cutBottom, taperTop, taperBottom) }}
       />
       <div
-        className="absolute inset-[2px] bg-hud-ink/85"
+        className={`absolute bg-hud-ink/85 ${isOutlined ? 'inset-[3px]' : 'inset-[2px]'}`}
         style={{ clipPath: frameMask(cutTop, cutBottom, taperTop, taperBottom) }}
       >
         <div
