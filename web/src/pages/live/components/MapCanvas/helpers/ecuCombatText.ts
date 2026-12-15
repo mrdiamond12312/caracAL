@@ -354,6 +354,8 @@ export const createEcuCombatText = () => {
       const args = { ...(text.args ?? {}) } as Record<string, unknown>;
       if (args.sz) args.size = args.sz;
       if (args.c) args.color = args.c;
+      // xp gains are left out of the combat text, the HUD shows the xp bar
+      if (args.color === 'xp' || /\bxp\b/i.test(text.message)) continue;
       const entity = text.id
         ? (client.entities as Record<string, TEntityNode>)[text.id]
         : undefined;

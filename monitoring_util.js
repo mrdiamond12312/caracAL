@@ -149,6 +149,10 @@ function register_stat_beat(g_con) {
     result.t_mtype = (targeting && targeting.mtype) || null;
     result.t_name = (targeting && targeting.name) || null;
     result.current_status = g_con.current_status;
+    //chests on this map: the live map draws them and plays the opening when one leaves the list
+    result.chests = Object.values(g_con.chests || {})
+      .filter((chest) => chest.map === character.map)
+      .map((chest) => pick(chest, ["id", "x", "y", "chest"]));
     result.entities = Object.values(g_con.entities)
       .filter((ent) => !ent.npc && !ent.dead)
       .map(pack_entity);

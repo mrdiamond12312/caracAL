@@ -5,6 +5,7 @@ const express = require("express");
 const fs_regular = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
+const zlib = require("node:zlib");
 const {
   LOCALSTORAGE_PATH,
   LOCALSTORAGE_ROTA_PATH,
@@ -141,12 +142,17 @@ function migrate_old_storage(path, localStorage) {
         res.sendFile(path.resolve(`./game_files/${version}/data.js`)),
       );
       express_inst.get("/live", (req, res) => {
+        //gzip with one shared window: consecutive beats repeat most of each other, ~15x smaller
+        const gzip = /\bgzip\b/.test(req.headers["accept-encoding"] || "");
         res.set({
           "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
+          "Cache-Control": "no-cache, no-transform",
           Connection: "keep-alive",
+          ...(gzip && { "Content-Encoding": "gzip" }),
         });
         res.flushHeaders();
+        const out = gzip ? zlib.createGzip() : res;
+        if (gzip) out.pipe(res);
         //each push carries only the events and logs this page has not seen yet
         let sent_seq = 0;
         let sent_logs_ver = -1;
@@ -166,9 +172,14 @@ function migrate_old_storage(path, localStorage) {
           if (sent_logs_ver !== live_logs_ver) msg.logs = live_logs;
           sent_logs_ver = live_logs_ver;
           sent_seq = live_hit_seq;
-          res.write(`data: ${JSON.stringify(msg)}\n\n`);
+          out.write(`data: ${JSON.stringify(msg)}\n\n`);
+          //a sync flush sends this push now instead of waiting for gzip's buffer to fill
+          if (gzip) out.flush(zlib.constants.Z_SYNC_FLUSH);
         }, STAT_BEAT_INTERVAL);
-        req.on("close", () => clearInterval(push));
+        req.on("close", () => {
+          clearInterval(push);
+          if (gzip) out.end();
+        });
       });
       //everything the bot scripts stored: set() values, bankCache, published info:<name>
       live_history = new LiveHistory(

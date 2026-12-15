@@ -5,9 +5,11 @@ import { glowOf } from '@/utils/sprites';
 
 import { drawEntities, drawNpcs, readPalette } from './helpers/drawEntities';
 import { getMapCanvas } from './helpers/drawMap';
+import { createChests } from './helpers/chests';
 import { createEcuCombatText, type TAnchor } from './helpers/ecuCombatText';
 import { createFx } from './helpers/fx';
 import { createProjectiles } from './helpers/projectiles';
+import { createSmoother } from './helpers/smoothing';
 import { createStateFx, playSkillFx } from './helpers/skillFx';
 
 export type TMapCanvasProps = {
@@ -54,6 +56,8 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
     let frameId = 0;
     const combatText = createEcuCombatText();
     const projectiles = createProjectiles();
+    const chests = createChests();
+    const smoother = createSmoother();
     const fx = createFx();
     const stateFx = createStateFx(fx);
     const freshHits = createFreshFilter<API.THit>();
@@ -84,7 +88,8 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
       const me = focus ? beats[focus] : undefined;
       if (!focus || !me) return;
       if (focus !== shownFocus)
-        (shownFocus = focus), combatText.clear(), projectiles.clear(), fx.clear();
+        (shownFocus = focus), combatText.clear(), projectiles.clear(), fx.clear(), smoother.clear();
+      const camera = smoother.at(focus, me.x, me.y);
 
       ctx.imageSmoothingEnabled = false;
       ctx.setTransform(
@@ -92,8 +97,8 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
         0,
         0,
         MAP_SCALE,
-        Math.round(canvas.width / 2 - me.x * MAP_SCALE),
-        Math.round(canvas.height / 2 - me.y * MAP_SCALE),
+        Math.round(canvas.width / 2 - camera.x * MAP_SCALE),
+        Math.round(canvas.height / 2 - camera.y * MAP_SCALE),
       );
       const mapCanvas = getMapCanvas(me.map);
       if (mapCanvas) {
@@ -101,6 +106,7 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
         ctx.drawImage(mapCanvas, geo.min_x, geo.min_y);
       }
       drawNpcs(ctx, me.map);
+      chests.draw(ctx, me.map, me.chests);
 
       // own characters in the same instance replace their copies in the focused one's view
       const own = Object.entries(beats).filter(([, beat]) => beat.in === me.in);
@@ -110,7 +116,8 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
         ...own.map(([name, beat]) =>
           asEntity(name, beat, me.entities.find((entity) => entity.id === name)),
         ),
-      ];
+      ].map((entity) => ({ ...entity, ...smoother.at(entity.id, entity.x, entity.y) }));
+      smoother.keep(new Set(entities.map((entity) => entity.id)));
 
       // new attacks turn and swing their attacker before this frame draws it
       const newActions = freshActions(actions, focus);

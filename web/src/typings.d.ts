@@ -67,6 +67,8 @@ declare namespace API {
     t_name: string | null;
     current_status?: string;
     entities: TEntity[];
+    /** chests dropped on this map, not opened yet */
+    chests?: { id: string; x: number; y: number; chest: string }[];
     pdps?: number;
     s?: TConditions;
     c?: Record<string, unknown>;

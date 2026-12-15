@@ -1,3 +1,4 @@
+import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import React, { useState } from 'react';
 
 import { VIEW } from '@/const/live';
@@ -16,6 +17,8 @@ import { LogModal } from './components/LogModal';
 import { MapCanvas } from './components/MapCanvas';
 import { NearbyList } from './components/NearbyList';
 import { useFocus } from './hooks/useFocus';
+
+const SIDEBAR_KEY = 'live.sidebarOpen';
 
 const LivePage: React.FC = () => {
   const { feed, feedRef, isConnected } = useLiveFeed();
@@ -42,6 +45,14 @@ const LivePage: React.FC = () => {
   const beat = focus ? feed.beats[focus] : undefined;
   const [view, setView] = useState(VIEW.map);
   const [isLogOpen, setIsLogOpen] = useState(false);
+  // the right sidebar starts folded on narrow screens unless the user chose otherwise
+  const [isSidebarOpen, setIsSidebarOpen] = useState(
+    () => (localStorage.getItem(SIDEBAR_KEY) ?? String(innerWidth >= 1280)) === 'true',
+  );
+  const sidebarHandler = () => {
+    localStorage.setItem(SIDEBAR_KEY, String(!isSidebarOpen));
+    setIsSidebarOpen(!isSidebarOpen);
+  };
 
   return (
     <div className="fixed inset-0 overflow-hidden select-none font-sans">
@@ -82,7 +93,21 @@ const LivePage: React.FC = () => {
         )}
       </div>
 
-      <div className="absolute top-3 right-3 bottom-3 w-[440px] flex flex-col gap-2 pointer-events-none">
+      {/* slides off the right edge; kept mounted so tabs and graphs keep their state */}
+      <div
+        className={`absolute top-3 right-3 bottom-3 w-[440px] max-w-[calc(100vw-56px)] flex flex-col gap-2 pointer-events-none transition-transform duration-300 ${
+          isSidebarOpen ? '' : 'translate-x-[calc(100%+12px)]'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={sidebarHandler}
+          title={isSidebarOpen ? 'Hide the side panels' : 'Show the side panels'}
+          aria-label={isSidebarOpen ? 'Hide the side panels' : 'Show the side panels'}
+          className="pointer-events-auto absolute top-1/2 -left-7 -translate-y-1/2 flex items-center justify-center w-7 h-14 bg-hud-panel/80 text-hud-accent hover:bg-hud-accent hover:text-hud-ink"
+        >
+          {isSidebarOpen ? <CaretRight weight="bold" /> : <CaretLeft weight="bold" />}
+        </button>
         <LogFeed
           name={focus}
           lines={(focus && feed.logs[focus]) || []}

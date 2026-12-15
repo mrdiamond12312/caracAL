@@ -43,8 +43,11 @@ const drawName = (
   ctx.font = '8px "Inpin Hongmengti", Helvetica, sans-serif';
   ctx.textAlign = 'center';
   ctx.lineWidth = 2;
+  // the default miter join spikes out of the font's square corners
+  ctx.lineJoin = 'round';
   ctx.strokeStyle = ink;
   ctx.strokeText(text, x, y);
+  ctx.lineJoin = 'miter';
   ctx.fillStyle = color;
   ctx.fillText(text, x, y);
 };

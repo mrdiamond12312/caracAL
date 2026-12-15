@@ -102,10 +102,6 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
             </span>
             {isPinned && <PushPin weight="fill" size={14} className="shrink-0 text-hud-accent" />}
             <span className="ml-auto shrink-0 text-sm text-neutral-400">{Math.round(beat.ping)}ms</span>
-            <span className="shrink-0 text-hud-accent">Lv {beat.level}</span>
-            <span className="shrink-0 text-neutral-400">
-              {((100 * beat.xp) / beat.max_xp).toFixed(1)}%
-            </span>
           </div>
           {/* Deadlock-style: the whole column leans as one piece */}
           <div className="relative text-sm">
@@ -128,17 +124,26 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
                 )
               }
             />
-            <StaggerBar
-              value={beat.mp}
-              max={beat.max_mp}
-              color="bg-hud-mp"
-              className="h-4 w-3/4 -mt-[2px]"
-              cutBottom={MP_CUT}
-              taperBottom={6}
-              shimmer={isFocused}
-              isOutlined={isFocused}
-              label={isFocused && `${beat.mp}/${beat.max_mp}`}
-            />
+            {/* MP takes 65%, level and xp sit in the space it leaves under HP */}
+            <div className="flex items-center gap-1.5 -mt-[2px]">
+              <StaggerBar
+                value={beat.mp}
+                max={beat.max_mp}
+                color="bg-hud-mp"
+                className="h-4 w-[65%] shrink-0"
+                cutBottom={MP_CUT}
+                taperBottom={6}
+                shimmer={isFocused}
+                isOutlined={isFocused}
+                label={isFocused && `${beat.mp}/${beat.max_mp}`}
+              />
+              <div className="flex items-baseline gap-1 min-w-0 font-title small-caps leading-none whitespace-nowrap [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
+                <span className="text-hud-accent">Lv {beat.level}</span>
+                <span className="text-neutral-400">
+                  {((100 * beat.xp) / beat.max_xp).toFixed(1)}%
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -26,11 +26,10 @@ export const useLiveFeed = () => {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // EventSource reconnects by itself when caracAL restarts
-    const source = new EventSource('/live');
-    source.onopen = () => setIsConnected(true);
-    source.onerror = () => setIsConnected(false);
-    source.onmessage = (event) => {
+    // EventSource reconnects by itself when caracAL restarts; a hidden tab closes it to save
+    // bandwidth, and the first message after reopening carries the full state again
+    let source: EventSource | undefined;
+    const onMessage = (event: MessageEvent) => {
       const msg = JSON.parse(event.data) as Partial<API.TLiveFeed>;
       const prev = feedRef.current;
       const next: API.TLiveFeed = {
@@ -51,8 +50,24 @@ export const useLiveFeed = () => {
       }
       feedRef.current = next;
     };
+    const open = () => {
+      source = new EventSource('/live');
+      source.onopen = () => setIsConnected(true);
+      source.onerror = () => setIsConnected(false);
+      source.onmessage = onMessage;
+    };
+    const onVisibility = () => {
+      if (document.hidden) source?.close(), (source = undefined);
+      else if (!source) open();
+    };
+    if (!document.hidden) open();
+    document.addEventListener('visibilitychange', onVisibility);
     const render = setInterval(() => setFeed(feedRef.current), RENDER_MS);
-    return () => (source.close(), clearInterval(render));
+    return () => {
+      source?.close();
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(render);
+    };
   }, []);
 
   return { feed, feedRef, isConnected };
