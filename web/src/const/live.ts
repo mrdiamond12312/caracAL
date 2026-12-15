@@ -1,4 +1,5 @@
-export const AL_ORIGIN = 'https://adventure.land';
+// caracAL relays adventure.land's images same-origin, so canvases that draw them stay readable
+export const AL_ORIGIN = '/al';
 
 export const MAP_SCALE = 2;
 

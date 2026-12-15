@@ -209,7 +209,13 @@ export const glowOf = (item?: { name: string; level?: number } | null): TGlow | 
  */
 export const applyGlow = (src: HTMLCanvasElement, glow: TGlow) => {
   const { width, height } = src;
-  const data = src.getContext('2d')!.getImageData(0, 0, width, height);
+  let data: ImageData;
+  try {
+    data = src.getContext('2d')!.getImageData(0, 0, width, height);
+  } catch {
+    // a sheet from another origin taints the canvas: no glow rather than a dead frame loop
+    return src;
+  }
   const out = new ImageData(width, height);
   // pixi-filters 2.6 (the client's): rings 1..distance, unrounded distance, quality 0.1
   const d = glow.distance;

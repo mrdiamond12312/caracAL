@@ -115,6 +115,28 @@ function migrate_old_storage(path, localStorage) {
         console.warn("live map is not built, run: pnpm build-web");
       }
       express_inst.use(express.static(web_dist));
+      //the game's images, served from here so the page may read their pixels (adventure.land sends no CORS headers)
+      const al_images = new Map();
+      express_inst.use("/al/images", async (req, res) => {
+        const file = "/images" + req.path;
+        if (file.includes("..")) return res.sendStatus(400);
+        try {
+          let hit = al_images.get(file);
+          if (!hit) {
+            const upstream = await fetch("https://adventure.land" + file);
+            if (!upstream.ok) return res.sendStatus(upstream.status);
+            hit = {
+              type: upstream.headers.get("content-type") || "application/octet-stream",
+              body: Buffer.from(await upstream.arrayBuffer()),
+            };
+            al_images.set(file, hit);
+          }
+          res.set({ "Content-Type": hit.type, "Cache-Control": "public, max-age=86400" });
+          res.send(hit.body);
+        } catch (err) {
+          res.sendStatus(502);
+        }
+      });
       express_inst.get("/data.js", (req, res) =>
         res.sendFile(path.resolve(`./game_files/${version}/data.js`)),
       );

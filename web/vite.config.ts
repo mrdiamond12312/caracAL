@@ -11,6 +11,6 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    proxy: { '/live': CARACAL, '/storage': CARACAL, '/data.js': CARACAL },
+    proxy: { '/live': CARACAL, '/storage': CARACAL, '/data.js': CARACAL, '/al': CARACAL },
   },
 });
