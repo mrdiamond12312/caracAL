@@ -26,9 +26,13 @@ export const KEY_TITLES: Record<string, string> = {
   cavalryMobLevels: 'Cavalry mob levels',
   luckySlotTally: 'Lucky slot tally',
   partyPlan: 'Party plan',
-  chestSources: 'Chest sources',
+  chestSources: 'Chests',
   deployedAt: 'Deployed',
   witchBag: 'Witch bag',
+  info: 'Character status',
+  realmBeat: 'Realm beat',
+  cryptRun: 'Crypt runs',
+  trickOrTreatLimit: 'Trick or treat limit',
 };
 
 /** Storage key without the set() prefix */

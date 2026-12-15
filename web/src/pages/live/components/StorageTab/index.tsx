@@ -16,6 +16,14 @@ import {
   relative,
   titleOf,
 } from './helpers/format';
+import {
+  ChestsView,
+  LuckySlotsView,
+  PingsView,
+  STALE_RUN_MS,
+  SightingsView,
+  newestTime,
+} from './helpers/views';
 
 type TValueProps = { value: unknown; depth?: number };
 
@@ -136,46 +144,89 @@ const SQUEEZE = 10;
 const TITLE_MASK = `polygon(${SQUEEZE}px 0, calc(100% - ${SQUEEZE}px) 0, 100% 100%, 0 100%)`;
 const CONTENT_MASK = `polygon(0 0, 100% 0, calc(100% - ${SQUEEZE}px) 100%, ${SQUEEZE}px 100%)`;
 
-const Card: React.FC<{ store: string; storeKey: string; value: string }> = ({
-  store,
-  storeKey,
-  value,
-}) => (
-  <div className="flex flex-col">
-    {/* the title narrows upward, the content downward: two trapezoids meeting full width */}
-    <div
-      className="flex items-baseline justify-between px-5 pt-1 bg-hud-accent/15"
-      style={{ clipPath: TITLE_MASK }}
-    >
-      <span className="small-caps text-body text-hud-accent">{titleOf(storeKey)}</span>
-      <span className="text-caption text-neutral-500">{store}</span>
-    </div>
-    <div className="px-5 pt-1 pb-2 text-caption bg-black/35" style={{ clipPath: CONTENT_MASK }}>
-      <Value value={parse(value)} />
-    </div>
-  </div>
-);
+type TCardProps = { store: string; storeKey: string; value: unknown };
+
+/** the bare keys that get their own view instead of label: value rows */
+const VIEWS: Record<string, React.FC<{ value: any }>> = {
+  chestSources: ({ value }) => <ChestsView parts={value} />,
+  realmSightings: SightingsView,
+  luckySlotTally: LuckySlotsView,
+  realmPings: PingsView,
+};
+
+const Card: React.FC<TCardProps> = ({ store, storeKey, value }) => {
+  const View = VIEWS[bareKey(storeKey)];
+  return (
+    <details open className="flex flex-col group/card">
+      {/* the title narrows upward, the content downward: two trapezoids meeting full width */}
+      <summary
+        className="cursor-pointer list-none flex items-baseline justify-between px-5 pt-1 bg-hud-accent/15 hover:bg-hud-accent/25"
+        style={{ clipPath: TITLE_MASK }}
+      >
+        <span className="small-caps text-body text-hud-accent">{titleOf(storeKey)}</span>
+        <span className="text-caption text-neutral-500">{store}</span>
+      </summary>
+      <div className="px-5 pt-1 pb-2 text-caption bg-black/35" style={{ clipPath: CONTENT_MASK }}>
+        {View ? <View value={value} /> : <Value value={value} />}
+      </div>
+    </details>
+  );
+};
+
+const isEmpty = (value: unknown) =>
+  value === undefined ||
+  value === null ||
+  value === 'undefined' ||
+  (typeof value === 'object' && !Object.keys(value as object).length);
+
+/**
+ * The stored keys as cards: per-character keys (realmBeat:Alice, chestSources:Alice:EUI) become
+ * one card keyed by their head, empty values and run logs older than 3 days are left out.
+ */
+const cardsOf = (storage: API.TStorage) => {
+  const cards = new Map<string, TCardProps>();
+  for (const [store, record] of [
+    ['session', storage.session],
+    ['local', storage.local],
+  ] as const)
+    for (const [key, raw] of Object.entries(record)) {
+      if (key === BANK_CACHE_KEY) continue;
+      const value = parse(raw);
+      const bare = bareKey(key);
+      if (isEmpty(value)) continue;
+      if (bare.startsWith('cryptRun:') && Date.now() - newestTime(value) > STALE_RUN_MS) continue;
+      const [head, ...rest] = bare.split(':');
+      if (!rest.length) {
+        cards.set(store + key, { store, storeKey: key, value });
+        continue;
+      }
+      const id = `${store}:${head}`;
+      const card = cards.get(id) ?? { store, storeKey: key.replace(bare, head), value: {} };
+      (card.value as Record<string, unknown>)[rest.join(':')] = value;
+      cards.set(id, card);
+    }
+  return [...cards.values()];
+};
 
 /** Everything the bot scripts store, one readable card per key, grouped by what it is about */
 export const StorageTab: React.FC<TStorageTabProps> = ({ storage }) => {
-  const entries = [
-    ...Object.entries(storage.session).map(([key, value]) => ['session', key, value]),
-    ...Object.entries(storage.local).map(([key, value]) => ['local', key, value]),
-  ].filter(([, key]) => key !== BANK_CACHE_KEY);
-  if (!entries.length) return <div className="italic text-neutral-500">nothing stored yet</div>;
+  const cards = cardsOf(storage);
+  if (!cards.length) return <div className="italic text-neutral-500">nothing stored yet</div>;
   const sectionOf = (key: string) => SECTIONS.find(([, match]) => match(bareKey(key)))![0];
   return (
     <div className="flex flex-col gap-3">
       {SECTIONS.map(([title]) => {
-        const cards = entries
-          .filter(([, key]) => sectionOf(key) === title)
-          .sort(([, a], [, b]) => titleOf(a).localeCompare(titleOf(b)));
-        if (!cards.length) return null;
+        const inSection = cards
+          .filter((card) => sectionOf(card.storeKey) === title)
+          .sort((a, b) => titleOf(a.storeKey).localeCompare(titleOf(b.storeKey)));
+        if (!inSection.length) return null;
         return (
           <section key={title} className="flex flex-col gap-1.5">
-            <h3 className="small-caps text-body text-center text-neutral-400 border-b border-white/10">{title}</h3>
-            {cards.map(([store, key, value]) => (
-              <Card key={store + key} store={store} storeKey={key} value={value} />
+            <h3 className="small-caps text-body text-center text-neutral-400 border-b border-white/10">
+              {title}
+            </h3>
+            {inSection.map((card) => (
+              <Card key={card.store + card.storeKey} {...card} />
             ))}
           </section>
         );
