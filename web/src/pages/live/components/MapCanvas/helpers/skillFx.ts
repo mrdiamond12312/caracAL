@@ -3,6 +3,7 @@ import { directionOf } from '@/utils/sprites';
 import type { TAnchor } from './ecuCombatText';
 import type { TFxEngine } from './fx';
 
+type TPoint = { x: number; y: number };
 type TSay = (message: string, id: string, args?: Record<string, unknown>) => void;
 
 // line color and receiver animation of the client's ui events between two players (game.js socket.on("ui"))
@@ -33,6 +34,7 @@ const EMBLEMS: Record<string, [target: string, frames: number, user?: number]> =
 const CALLOUTS: Record<string, [text: string, color: string, size?: string, on?: string]> = {
   magiport: ['Magiport!', '#3E97AA', 'huge', 'name'],
   '+M': ['+M', '#67D385', undefined, 'name'],
+  level_up: ['LEVEL UP!', '#724A8F', 'huge', 'name'],
   mcourage: ['OMG!', '#B9A08C', 'huge', 'name'],
   mfrenzy: ['OMG!!', '#B9A08C', 'huge', 'name'],
   scare: ['BE GONE!', '#ff5817', 'huge', 'name'],
@@ -42,6 +44,31 @@ const CALLOUTS: Record<string, [text: string, color: string, size?: string, on?:
   deepfreezed_resist: ['RESIST!', '#66C1C8', undefined, 'id'],
   burned_resist: ['RESIST!', '#B22F1A', undefined, 'id'],
   stunned_resist: ['RESIST!', 'crit', undefined, 'id'],
+};
+
+// how a ui event shakes an entity: [shake, the field with its id]
+const SHAKEN: Record<string, [kind: string, on: string]> = {
+  magiport: ['jump', 'name'],
+  alchemy: ['hard', 'name'],
+  '4fingers': ['mojo', 'from'],
+  cleave: ['flurry', 'name'],
+  stomp: ['dive', 'name'],
+  fishing_start: ['minor', 'name'],
+  mining_start: ['minor', 'name'],
+  fishing_fail: ['quick', 'name'],
+  mining_fail: ['quick', 'name'],
+  dampened: ['quick', 'name'],
+};
+
+// paladin auras, played on everyone in `targets`
+const AURAS = ['cleansing_light', 'guardians_oath', 'beacon_of_resolve'];
+
+// trades with an npc, and which npc when the event names none
+const TRADES: Record<string, [npcText: string, playerText: string, color: string, npc?: string]> = {
+  '+$': ['+$', '-$', '#FFFFFF'],
+  '-$': ['-$', '+$', '#FFFFFF'],
+  '+$p': ['+$', '-$', '#7E65D3', 'secondhands'],
+  '+$f': ['+$', '-$', '#7E65D3', 'lostandfound'],
 };
 
 const DISENGAGE: Record<string, string> = {
@@ -64,7 +91,7 @@ const CONDITION_ANIMS: [key: string, anim: string, mode?: 'stun'][] = [
   ['hardshell', 'hardshell'],
   ['reflection', 'reflection'],
   ['rimeshell', 'rimeshell_cast'],
-  ['rimeexposed', 'rimehelix_impact'],
+  ['invincible', 'invincible'],
   ['typing', 'typing'],
 ];
 
@@ -74,21 +101,106 @@ const CONDITION_EMBLEMS: [key: string, emblem: string][] = [
   ['warcry', 'r1'],
 ];
 
-/** The client's reaction to a socket `ui` or effect-bearing `disappear` */
+/** The outline around a set of points: the rope cleave ties its targets with (monotone chain) */
+const hullOf = (points: TPoint[]) => {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (list: TPoint[]) => {
+    const chain: TPoint[] = [];
+    for (const point of list) {
+      for (; chain.length > 1; chain.pop()) {
+        const [a, b] = chain.slice(-2);
+        if ((b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x) > 0) break;
+      }
+      chain.push(point);
+    }
+    return chain.slice(0, -1);
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+};
+
+/** The client's reaction to a socket `ui`, `light`, `upgrade`, `tavern` or effect-bearing `disappear` */
 export const playSkillFx = (
   event: API.TFx,
   anchors: Map<string, TAnchor>,
   fx: TFxEngine,
   say: TSay,
+  entities: Map<string, API.TEntity>,
 ) => {
+  /** a fading copy of `id` in a random pose, as cleave and shadowstrike leave behind */
+  const clone = (id: string, { x, y }: TPoint, isGray = false) => {
+    const entity = entities.get(id);
+    if (!entity) return;
+    const [frame, direction] = [3, 4].map((count) => Math.floor(Math.random() * count));
+    fx.ghost({ entity, x, y, frame, direction, alpha: 0.8, isGray });
+  };
+  const npcIds = (test: (npc: string) => boolean) =>
+    [...entities.values()].filter(({ npc }) => npc && test(npc)).map(({ id }) => id);
   const at = (id?: string) => (id ? anchors.get(id) : undefined);
   if (event.event === 'disappear') {
     const actor = at(event.id);
+    if (actor && event.invis) fx.smoke('explode_p', actor.x, actor.y);
     // town, door and magiport exits: a transport where it stood
     if (actor && event.effect === 1) fx.mapEffect('transport', actor.x, actor.y);
     return;
   }
   const type = event.type ?? '';
+  if (event.event === 'light') {
+    const caster = at(event.name);
+    if (!caster) return;
+    say('LIGHT', event.name, { color: 'white' });
+    for (const [id, anchor] of anchors)
+      if (anchor.isCharacter && Math.hypot(anchor.x - caster.x, anchor.y - caster.y) < 300)
+        fx.startAnim(id, 'light');
+    return;
+  }
+  if (event.event === 'upgrade') {
+    const isForge = type === 'upgrade' || type === 'compound';
+    const role = isForge ? 'newupgrade' : type;
+    const anim = isForge ? (event.success ? 'success' : 'failure') : 'exchange';
+    for (const id of npcIds((npc) => G.npcs[npc]?.role === role)) fx.startAnim(id, anim);
+    return;
+  }
+  if (event.event === 'tavern') {
+    const color = { won: 'green', lost: 'red' }[type] ?? '#6E9BBE';
+    say(type === 'lost' ? '-B' : '+B', event.name, { color });
+    const player = at(event.name);
+    if (player && type === 'won' && event.net >= 1e7) fx.confetti(player, event.net >= 1e8);
+    if (player && type === 'lost' && event.gold >= 1e7) fx.smoke('explode_p', player.x, player.y);
+    return;
+  }
+  const trade = TRADES[type];
+  if (trade) {
+    const [npcText, playerText, color, npcId = event.npc] = trade;
+    for (const id of npcIds((npc) => npc === npcId)) say(npcText, id, { color });
+    say(playerText, event.name, { color });
+  }
+  const shaken = SHAKEN[type];
+  if (shaken && event[shaken[1]]) fx.shake(event[shaken[1]], shaken[0]);
+  if (type === 'stomp' || type === 'scare')
+    for (const id of event.ids ?? []) fx.shake(id, type === 'stomp' ? 'hard' : 'quick');
+  if (event.direction !== undefined && (type === 'fishing_start' || type === 'mining_start'))
+    fx.face(event.name, event.direction);
+  if (AURAS.includes(type)) for (const id of event.targets ?? []) fx.startAnim(id, type);
+  if (type === 'level_up') fx.celebrate(event.name);
+  if (type === 'track') fx.startEmblem(event.name, 'o1', 5);
+  if (type === 'fanofknives') fx.startEmblem(event.name, 'rr1', 5);
+  const attacker = at(event.name);
+  if (attacker && ['cleave', 'shadowstrike', 'fanofknives'].includes(type)) {
+    const victims = ((event.ids ?? []) as string[]).flatMap((id) => at(id) ?? []);
+    for (const victim of victims) {
+      if (type === 'fanofknives') {
+        fx.line(attacker, victim, '#4FB8AE', 2);
+        continue;
+      }
+      const near = { x: (victim.x + attacker.x * 2) / 3, y: (victim.y + attacker.y * 2) / 3 };
+      clone(event.name, near, type === 'shadowstrike');
+      if (type === 'shadowstrike') clone(event.name, victim, true);
+    }
+    if (type === 'cleave') {
+      const rope = hullOf([attacker, ...victims]);
+      rope.forEach((point, i) => fx.line(point, rope[(i + 1) % rope.length], 'warrior'));
+    }
+  }
   const link = LINKS[type];
   if (link) {
     const [color, anim, fromKey = 'from', toKey = 'to'] = link;
@@ -122,7 +234,10 @@ export const playSkillFx = (
       }
     }
   }
-  if (type === 'alchemy') fx.startAnim(event.name, 'gold_anim');
+  if (type === 'alchemy') {
+    fx.startAnim(event.name, 'gold_anim');
+    if (attacker) fx.coin(attacker.x, attacker.y);
+  }
   if (type === 'restore_mp') say(`+${event.amount} MPX!`, event.id, { color: '#6585D3', size: 'huge' });
   if (type === 'mlevel')
     say(event.mult === -1 ? '-1' : '+1', event.id, { color: '#9C76D3', size: 'huge' });
@@ -138,18 +253,37 @@ export const playSkillFx = (
  * Animations the entity's own state drives: the town() channel, a teleport arrival, a blink,
  * and conditions with a looping sprite. Call once a frame per entity.
  */
-export const createStateFx = (fx: TFxEngine) => {
+export const createStateFx = (fx: TFxEngine, say: TSay) => {
+  const trailAt = new Map<string, number>();
+  const exposed = new Set<string>();
   const seenMotion = new Map<string, string>();
   const seenTp = new Set<string>();
   const rings = new Set<string>();
 
   return (entity: API.TEntity, anchor: TAnchor) => {
     const id = entity.id;
+    // charge, dash and flights leave a trail of copies
+    const isFlying = fx.isTravelling(id);
+    const every = isFlying ? 80 : entity.s?.dash ? 30 : entity.s?.charging ? 80 : 0;
+    const now = Date.now();
+    if (every && now - (trailAt.get(id) ?? 0) >= every) {
+      trailAt.set(id, now);
+      if (entity.s?.dash) fx.shake(id, 'dash');
+      const direction = directionOf(entity.heading ?? entity.angle);
+      fx.ghost({ entity, x: anchor.x, y: anchor.y - 1, frame: 1, direction, alpha: isFlying ? 0.28 : 0.8 });
+    }
+    if (entity.s?.sleeping && !fx.isShaking(id)) {
+      fx.shake(id, 'sleep');
+      if (Math.random() < 0.1) say('zZz', id, { color: 'white' });
+    }
+    // plays once as it starts, unlike the looping conditions below
+    if (!entity.s?.rimeexposed) exposed.delete(id);
+    else if (!exposed.has(id)) exposed.add(id), fx.startAnim(id, 'rimehelix_impact');
     const channel = entity.c?.fishing || entity.c?.mining || entity.c?.pickpocket;
     if (channel && fx.channelSwing(id) && entity.c?.mining) {
       // assassin_smoke at the pickaxe's swing step 8, beside the body when facing sideways
       const side = { 1: -10, 2: 10 }[directionOf(entity.angle) as 1 | 2] ?? 0;
-      fx.mapEffect('explode_p', anchor.x + side, anchor.y - 8, 8 * 16.6);
+      fx.smoke('explode_p', anchor.x + side, anchor.y - 8, 8 * 16.6);
     }
     const town = !!entity.c?.town;
     if (town && !fx.hasAnim(id, 'transport')) fx.startAnim(id, 'transport');
@@ -162,8 +296,10 @@ export const createStateFx = (fx: TFxEngine) => {
       setTimeout(() => fx.stopAnim(id, 'transport'), 170);
     }
     if (!entity.tp) seenTp.delete(id);
-    for (const [key, anim, mode] of CONDITION_ANIMS) {
-      const on = !!entity.s?.[key];
+    const isGm = G.npcs[entity.npc ?? '']?.role === 'gm';
+    for (const [key, name, mode] of CONDITION_ANIMS) {
+      const anim = key === 'invincible' && isGm ? 'gm' : name;
+      const on = !!entity.s?.[key] && !(key === 'stunned' && entity.s.fingered);
       if (on && !fx.hasAnim(id, anim)) fx.startAnim(id, anim, { mode });
       else if (!on && fx.hasAnim(id, anim)) fx.stopAnim(id, anim);
     }
@@ -186,8 +322,9 @@ export const createStateFx = (fx: TFxEngine) => {
       if (motion.kind === 'arrival' || motion.kind === 'blink') {
         // the client plays it where the entity left from, then a burst where it lands
         fx.mapEffect('transport', anchor.x + motion.dx, anchor.y + motion.dy);
-        fx.mapEffect(motion.kind === 'blink' ? 'explode_p' : 'block', anchor.x, anchor.y, 300);
-      }
+        const landsIn = fx.travel(id, motion);
+        fx.mapEffect(motion.kind === 'blink' ? 'explode_p' : 'block', anchor.x, anchor.y, landsIn);
+      } else if (motion.kind === 'lunge') fx.travel(id, motion);
     }
   };
 };

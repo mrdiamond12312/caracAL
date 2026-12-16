@@ -31,7 +31,26 @@ declare namespace API {
     /** set when it arrived by teleport */
     tp?: unknown;
     /** the server's blink / arrival motion */
-    motion?: { id?: string; kind?: string; dx: number; dy: number };
+    motion?: {
+      id?: string;
+      kind?: string;
+      dx: number;
+      dy: number;
+      duration?: number;
+      delay?: number;
+      age?: number;
+    };
+    /** its key in G.npcs */
+    npc?: string;
+    /** npcs only: the way the client has them face */
+    direction?: number;
+    speed?: number;
+    /** merchant stand, `stand0` and so on */
+    stand?: string | false;
+    /** the client's measure of shiny gear, 4 and up glows */
+    pzazz?: number;
+    /** degrees it last walked in, worked out on the page */
+    heading?: number;
     /** only the weapons, for drawing them in hand */
     slots?: Record<string, TItem | undefined>;
     in?: string;
@@ -72,6 +91,9 @@ declare namespace API {
     pdps?: number;
     s?: TConditions;
     c?: Record<string, unknown>;
+    speed?: number;
+    stand?: string | false;
+    pzazz?: number;
   };
 
   /** one 30s sample of every running character, from caracAL's history file */
@@ -126,6 +148,7 @@ declare namespace API {
     guardian_mp?: number;
     lifesteal?: number;
     manasteal?: number;
+    shield_reaction?: string;
     projectile?: string;
     stacked?: string[];
     x?: number;
@@ -145,6 +168,8 @@ declare namespace API {
     heal?: number;
     x?: number;
     y?: number;
+    /** shield_slam: the shield thrust at the target */
+    shield?: { name: string; level?: number };
   };
 
   /** a server `disappearing_text`, painted with d_text by the client */
@@ -164,7 +189,7 @@ declare namespace API {
     seq: number;
     at: number;
     by: string;
-    event: 'ui' | 'disappear';
+    event: 'ui' | 'disappear' | 'light' | 'upgrade' | 'tavern' | 'emote';
     type?: string;
     [field: string]: any;
   };

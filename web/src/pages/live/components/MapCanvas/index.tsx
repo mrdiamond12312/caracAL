@@ -1,12 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 
 import { MAP_SCALE } from '@/const/live';
-import { glowOf } from '@/utils/sprites';
+import { directionOf, glowOf } from '@/utils/sprites';
 
 import { drawEntities, drawNpcs, readPalette } from './helpers/drawEntities';
 import { getMapCanvas } from './helpers/drawMap';
 import { createChests } from './helpers/chests';
 import { createEcuCombatText, type TAnchor } from './helpers/ecuCombatText';
+import { createEmotes } from './helpers/emotes';
 import { createFx } from './helpers/fx';
 import { createProjectiles } from './helpers/projectiles';
 import { createSmoother } from './helpers/smoothing';
@@ -20,6 +21,8 @@ export type TMapCanvasProps = {
 
 // theme colors change only when the user picks a theme
 const PALETTE_REFRESH_MS = 1000;
+// effects still find who was here this recently: news of a cleave can come after its kills
+const GONE_MS = 1000;
 
 /**
  * An own character from its beat, plus the arrival markers (teleport, blink motion) only the
@@ -59,7 +62,8 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
     const chests = createChests();
     const smoother = createSmoother();
     const fx = createFx();
-    const stateFx = createStateFx(fx);
+    const emotes = createEmotes();
+    const stateFx = createStateFx(fx, combatText.say);
     const freshHits = createFreshFilter<API.THit>();
     const freshActions = createFreshFilter<API.TAction>();
     const freshTexts = createFreshFilter<API.TText>();
@@ -67,8 +71,10 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
     let shownFocus: string | undefined;
     let palette = readPalette();
     let paletteAt = Date.now();
-    // the last frame's anchors: a disappear's entity is already gone from this frame
-    let lastAnchors = new Map<string, TAnchor>();
+    // everyone drawn lately: a disappear's entity is already gone from this frame
+    const recent = new Map<string, { entity: API.TEntity; anchor: TAnchor; at: number }>();
+    let drawnAt = 0;
+    let shownInstance: string | undefined;
 
     const render = () => {
       frameId = requestAnimationFrame(render);
@@ -88,7 +94,7 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
       const me = focus ? beats[focus] : undefined;
       if (!focus || !me) return;
       if (focus !== shownFocus)
-        (shownFocus = focus), combatText.clear(), projectiles.clear(), fx.clear(), smoother.clear();
+        (shownFocus = focus), combatText.clear(), projectiles.clear(), fx.clear(), emotes.clear(), smoother.clear();
       const camera = smoother.at(focus, me.x, me.y);
 
       ctx.imageSmoothingEnabled = false;
@@ -105,7 +111,7 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
         const geo = G.geometry[me.map];
         ctx.drawImage(mapCanvas, geo.min_x, geo.min_y);
       }
-      drawNpcs(ctx, me.map);
+      drawNpcs(ctx, me.map, new Set(me.entities.flatMap(({ npc }) => npc ?? [])));
       chests.draw(ctx, me.map, me.chests);
 
       // own characters in the same instance replace their copies in the focused one's view
@@ -122,12 +128,28 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
       // new attacks turn and swing their attacker before this frame draws it
       const newActions = freshActions(actions, focus);
       for (const action of newActions) {
-        const from = lastAnchors.get(action.attacker);
-        const to = (action.target && lastAnchors.get(action.target)) || (action.x !== undefined && action.y !== undefined ? { x: action.x, y: action.y } : undefined);
+        const from = recent.get(action.attacker)?.anchor;
+        const to = (action.target && recent.get(action.target)?.anchor) || (action.x !== undefined && action.y !== undefined ? { x: action.x, y: action.y } : undefined);
+        if (from && to && action.shield) fx.slam(action.attacker, action.shield, from, to);
         if (from && to) fx.attack(action.attacker, from, to, action.source);
       }
 
-      const anchors = drawEntities(ctx, entities, palette, fx);
+      // whoever left since the last frame fades out where it stood
+      if (me.in !== shownInstance) recent.clear(), (shownInstance = me.in);
+      const here = new Set(entities.map((entity) => entity.id));
+      for (const [id, { entity, anchor, at }] of recent) {
+        if (here.has(id) || at !== drawnAt) continue;
+        const direction = directionOf(entity.heading ?? entity.angle);
+        fx.ghost({ entity, x: anchor.x, y: anchor.y, frame: 1, direction, alpha: 1 });
+      }
+
+      const anchors = drawEntities(ctx, entities, palette, fx, emotes);
+      emotes.draw(ctx, anchors);
+      // never the same twice, or the departed would fade again
+      drawnAt = performance.now();
+      for (const entity of entities)
+        recent.set(entity.id, { entity, anchor: anchors.get(entity.id)!, at: drawnAt });
+      for (const [id, { at }] of recent) if (drawnAt - at > GONE_MS) recent.delete(id);
       for (const entity of entities) {
         const anchor = anchors.get(entity.id);
         if (anchor) stateFx(entity, anchor);
@@ -141,6 +163,10 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
       projectiles.draw(ctx, anchors);
       for (const hit of newHits) {
         if (!hit.id || hit.evade || hit.miss || hit.avoid) continue;
+        const s = recent.get(hit.id)?.entity.s;
+        const shield = hit.shield_reaction || (s?.mshield ? 'mshield' : s?.aether_shield && 'aether_shield');
+        if (shield && !hit.reflect && (hit.damage || hit.mp_damage || hit.shield_reaction))
+          fx.shieldHit(hit.id, shield);
         const def = hit.projectile ? G.projectiles[hit.projectile] : undefined;
         if (def?.hit_animation) fx.startAnim(hit.id, def.hit_animation);
         if (hit.heal !== undefined && (hit.source === 'partyheal' || hit.source === 'selfheal'))
@@ -155,12 +181,22 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
         focus,
         me.target,
       );
-      for (const event of freshFx(fxEvents, focus))
-        playSkillFx(event, new Map([...lastAnchors, ...anchors]), fx, combatText.say);
+      const newFx = freshFx(fxEvents, focus);
+      if (newFx.length) {
+        const known = [...recent];
+        const anchorsById = new Map(known.map(([id, { anchor }]) => [id, anchor]));
+        const entitiesById = new Map(known.map(([id, { entity }]) => [id, entity]));
+        for (const event of newFx) {
+          if (event.event === 'emote' && event.type) {
+            const player = entitiesById.get(event.name);
+            const direction = directionOf(player?.heading ?? player?.angle);
+            emotes.start(event.type, event.name, event.target, direction, event.variation, fx);
+          } else playSkillFx(event, anchorsById, fx, combatText.say, entitiesById);
+        }
+      }
       combatText.ingest(newHits, freshTexts(texts, focus));
       fx.drawMap(ctx);
       combatText.draw(ctx);
-      lastAnchors = anchors;
     };
     render();
     return () => cancelAnimationFrame(frameId);

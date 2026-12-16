@@ -71,7 +71,9 @@ To update from enhance-comm-ui:
 ## Unverified / open
 
 - 2026-12-15 pass 2 (needs a caracAL restart to fully check): `/live` now sends only new events and changed logs per connection, and the page throttles React to 4 Hz while the map reads `feedRef` every frame. Skill effects come from socket `ui` and `disappear` (`fx` in the beat) and are handled in `MapCanvas/helpers/skillFx.ts` + `fx.ts`. Cosmetics and weapons are a port of `cosmetics_logic` (`utils/sprites.ts`), and projectiles follow `map_animation`. NPCs are drawn from `G.maps`, monsters use `G.monsters[].size`, and `penalty_cd` is filtered in the `gameIcon.ts` stand-in.
-- Not ported: gravestones, `ray` projectiles, shield slam, cleave/flurry clones, assassin smoke, paladin support animations, merchant stands.
+- Entity effects follow the client (2026-12-16): shakes, clones, cleave's rope, filters, stands, gravestones, fades, live NPCs and the walk cycle's pace. A caracAL restart is needed for the feed fields they use (`npc`, `speed`, `stand`, `pzazz`, `shield`, and the `light`, `upgrade`, `tavern` and `emote` events).
+- Cosmetic emotes are in `MapCanvas/helpers/emotes.ts`, without their sounds.
+- Not ported: Tavern games, and seasonal event effects (reindeer, graveyard, trick or treat, witch cipher, cave entry).
 
 - **Unverified until caracAL is restarted:** projectiles, `texts`, and burn intensity and debuff rows from `s`.
 - Cosmetics: `upper` armor is done. Wings, tails, `face`/`makeup`/`beard` layers, `no_hair`/`no_hat` props and weapons are not drawn.

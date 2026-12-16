@@ -116,6 +116,10 @@ const MonsterRow: React.FC<{ entity: API.TEntity; ownNames: string[] }> = ({
 // rows wrap into 2 columns, 3 on screens wide enough to keep the map's middle clear
 const COLUMNS = 'grid grid-cols-2 min-[1800px]:grid-cols-3 pb-4 gap-x-3 gap-y-1 w-max';
 
+// each list scrolls on its own; the page column lets clicks through, so they opt back in
+const SCROLL =
+  'min-h-0 max-h-[32vh] pr-2 overflow-y-auto overflow-x-hidden overscroll-contain pointer-events-auto';
+
 /** Players by party (chief's name), then by owner and level; players with no party last */
 const groupByParty = (players: API.TEntity[]) => {
   const parties = new Map<string, API.TEntity[]>();
@@ -138,7 +142,7 @@ const groupByParty = (players: API.TEntity[]) => {
 
 /** Players around the focused character by party, and the monsters that have a target */
 export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
-  const around = me.entities.filter((entity) => !ownNames.includes(entity.id) && !entity.rip);
+  const around = me.entities.filter((entity) => !ownNames.includes(entity.id) && !entity.rip && !entity.npc);
   const players = groupByParty(
     around
       .filter((entity) => !entity.mtype)
@@ -159,19 +163,21 @@ export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
     </div>
   );
   return (
-    <div className="flex flex-col gap-1 mt-2 -rotate-2 origin-left">
-      {players.map(([party, members]) => (
-        <React.Fragment key={party || '-'}>
-          {heading(party ? `Party · ${party}` : 'No party')}
-          <div className={COLUMNS}>
-            {members.map((entity) => (
-              <PlayerRow key={entity.id} entity={entity} />
-            ))}
-          </div>
-        </React.Fragment>
-      ))}
+    <div className="min-h-0 flex flex-col items-start gap-1 mt-2 -rotate-2 origin-left">
+      <div className={SCROLL}>
+        {players.map(([party, members]) => (
+          <React.Fragment key={party || '-'}>
+            {heading(party ? `Party · ${party}` : 'No party')}
+            <div className={COLUMNS}>
+              {members.map((entity) => (
+                <PlayerRow key={entity.id} entity={entity} />
+              ))}
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
       {monsters.length > 0 && heading('Fighting')}
-      <div className={COLUMNS}>
+      <div className={`${COLUMNS} ${SCROLL}`}>
         {monsters.map((entity) => (
           <MonsterRow key={entity.id} entity={entity} ownNames={ownNames} />
         ))}

@@ -1,5 +1,7 @@
 import { installCombatText } from '@/lib/ecu/host/combatText';
 
+import { skillIcon } from '@/utils/sprites';
+
 import { createTextLayout, keepClear, type TBox, type TLabel } from './textLayout';
 
 /**
@@ -31,6 +33,8 @@ const OUTLINE = '#16110d';
 const OUTLINE_WIDTH = 3;
 // a white rim around it marks the selected character's own numbers
 const MINE_RIM_WIDTH = 6;
+const ICON_SIZE = 12;
+const ICON_GAP = 2;
 // the module's scales run from illegible to shouting
 const MIN_SCALE = 0.9;
 const MAX_SCALE = 1.5;
@@ -52,11 +56,24 @@ const brighten = (color: string) => {
   return `rgb(${rgb.map((value) => Math.round(value + (255 - value) * mix)).join(' ')})`;
 };
 
-/** The text as shown: repeats counted, no "(+237)" last-hit suffix, thousands grouped */
+/** The skill icon shown instead of the module's emoji, for pack totals and heals */
+const skillSkin = (node: Node): string | undefined => {
+  const meta = metaOf(node);
+  if (!meta || !(meta.icon || meta.blastCount)) return undefined;
+  // a ranger's healing arrow is a plain attack, its bow says more
+  if (!node.skill || node.skill === 'attack') return undefined;
+  return G.skills[node.skill as string]?.skin;
+};
+const iconSpace = (node: Node) => (skillSkin(node) ? ICON_SIZE + ICON_GAP : 0);
+
+/** The text as shown: "×7" targets, repeats counted, no "(+237)" last-hit suffix, thousands grouped */
 const linesOf = (node: Node) =>
   String(node.text)
+    .replace(skillSkin(node) ? (metaOf(node)?.icon ?? '') : '', '')
+    .replace(/(\d+)\u{1F47E} (\S+)/u, `×$1${node.critPack ? ' crit' : ''} $2`)
     .replace(/ \(\+\d+\)$/, '')
     .replace(/\d{4,}/g, (digits) => Number(digits).toLocaleString('en-US'))
+    .concat(node.word ? ` ${node.word}` : '')
     .concat(node.repeats ? ` ×${Number(node.repeats) + 1}` : '')
     .split('\n');
 
@@ -128,7 +145,7 @@ class Node {
     return {
       x: 0,
       y: 0,
-      width: Math.max(...lines.map((line) => measure.measureText(line).width)) + OUTLINE_WIDTH,
+      width: Math.max(...lines.map((line) => measure.measureText(line).width)) + OUTLINE_WIDTH + iconSpace(this),
       height: lines.length * size * 1.15 + OUTLINE_WIDTH,
     };
   }
@@ -149,6 +166,8 @@ type TFloaterMeta = {
   baseScale: number;
   mergedAt?: number;
   blastCount?: number;
+  /** the emoji the text starts with */
+  icon?: string;
   mine?: boolean;
   color?: string;
   bornAt: number;
@@ -192,8 +211,15 @@ const drawText = (ctx: CanvasRenderingContext2D, node: Node) => {
     style.fill.forEach((color, i) => gradient.addColorStop(stops[i] ?? 1, brighten(color)));
     return gradient;
   };
+  const skin = skillSkin(node);
+  const icon = skin && skillIcon(skin, OUTLINE);
+  if (icon) {
+    const scale = ICON_SIZE / Math.max(icon.width, icon.height);
+    const [w, h] = [icon.width * scale, icon.height * scale];
+    ctx.drawImage(icon, left + (ICON_SIZE - w) / 2, top + (height - h) / 2, w, h);
+  }
   lines.forEach((line, i) => {
-    const x = left + width / 2;
+    const x = left + (width + iconSpace(node)) / 2;
     const y = top + OUTLINE_WIDTH / 2 + i * lineHeight;
     if (metaOf(node)?.mine) {
       ctx.lineWidth = MINE_RIM_WIDTH;
@@ -222,6 +248,26 @@ const drawNode = (ctx: CanvasRenderingContext2D, node: Node) => {
   ctx.restore();
 };
 
+/** Cleave-like skills roll crit per mob */
+const isCleaveCrit = (hit: API.THit) =>
+  !!hit.crit && !hit.splash && (!!hit.aoe || hit.source === 'cleave');
+
+/**
+ * The module takes crits out of a cleave's total, one number each. Told they are splash of one
+ * attack, it totals them apart from the rest.
+ */
+const asCritPack = (hit: API.THit): API.THit => ({
+  ...hit,
+  source: undefined,
+  aoe: false,
+  splash: true,
+  pid: 'crit',
+});
+
+/** A skill's word for its hit (STAB!, PUNCH!, PURIFIED!), shown beside the number if it has one */
+const hitWord = (hit: API.THit): string | undefined =>
+  hit.damage || hit.heal ? G.projectiles[hit.projectile ?? '']?.hit_text?.[0] : undefined;
+
 /** The stock client's `hit` handler, as d_text calls (game.js socket.on("hit")) */
 const stockHitTexts = (client: TClientWindow, hit: API.THit) => {
   const entities = client.entities as Record<string, TEntityNode>;
@@ -247,7 +293,7 @@ const stockHitTexts = (client: TClientWindow, hit: API.THit) => {
       from: hit.hid,
       y: -8,
     });
-  if (entity && projectile && !evade && projectile.hit_text) {
+  if (entity && projectile && !evade && projectile.hit_text && !hitWord(hit)) {
     dText(projectile.hit_text[0], entity, {
       color: projectile.hit_text[1],
       size: 'huge',
@@ -376,10 +422,19 @@ export const createEcuCombatText = () => {
   };
 
   const ingest = (hits: API.THit[], texts: API.TText[]) => {
+    // the module stashes the hits first (class tint, burn, AoE pack), then the client draws them;
+    // all at once, or a pack's first mob also shows on its own
+    for (const hit of hits) socket.emit('hit', isCleaveCrit(hit) ? asCritPack(hit) : hit);
     for (const hit of hits) {
-      // the module stashes the hit first (class tint, burn, AoE pack), then the client draws it
-      socket.emit('hit', hit);
+      const before = new Set(map.children);
       stockHitTexts(client, hit);
+      for (const node of map.children) {
+        if (before.has(node)) continue;
+        // splash is no skill of its own and keeps the module's 💥
+        node.skill = hit.splash ? undefined : hit.source;
+        node.critPack = isCleaveCrit(hit);
+        if (/\d/.test(node.text ?? '')) node.word = hitWord(hit);
+      }
     }
     for (const text of texts) {
       const args = { ...(text.args ?? {}) } as Record<string, unknown>;

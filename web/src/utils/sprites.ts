@@ -262,7 +262,7 @@ const weaponCache = new Map<string, HTMLCanvasElement>();
  * (OutlineFilter). Rendered once at the client's 2x and cached.
  * @returns undefined while its imageset loads
  */
-const weaponSprite = (name: string, level: number | undefined, swinging: boolean) => {
+export const weaponSprite = (name: string, level: number | undefined, swinging: boolean) => {
   const key = `${name}:${level ?? 0}:${swinging}`;
   const cached = weaponCache.get(key);
   if (cached) return cached;
@@ -298,6 +298,8 @@ export type TLook = {
   cx?: Record<string, string>;
   slots?: Record<string, { name: string; level?: number } | null | undefined>;
   moving?: boolean;
+  /** px the head is off to the side, mid head wiggle */
+  headSway?: number;
 };
 
 type TLayer = { zy: number; draw: () => void };
@@ -448,6 +450,10 @@ export const drawCharacter = (
   const now = Date.now();
   // old 26px sheets are not centred
   const xDisp = spriteWidth(skin) % 2 ? 0 : -0.5;
+  const sway = look.headSway ?? 0;
+  // a skin with its head drawn on sways whole
+  if (!cx.head) x += sway * 0.7;
+  const headX = cx.head ? xDisp + sway : xDisp;
   const headDy = HEAD_DY[spriteSize(skin)] ?? 0;
   const headY = cosmetics.head_y?.[skin] || 0;
   const headDh = cosmetics.head[cx.head]?.[3] || 0;
@@ -461,7 +467,7 @@ export const drawCharacter = (
   const headLayer = (cid: string, zy: number, place: number, frame = 0) =>
     layers.push({
       zy,
-      draw: () => drawSprite(ctx, cid, frame, j, x + xDisp, y - place + headY + bob),
+      draw: () => drawSprite(ctx, cid, frame, j, x + headX, y - place + headY + bob),
     });
 
   const add = (cid: string) => {
@@ -561,6 +567,70 @@ export const drawCharacter = (
   // stable sort keeps insertion order among equal layers, like the client's
   layers.sort((a, b) => a.zy - b.zy).forEach((layer) => layer.draw());
   return height;
+};
+
+// a skill icon's backdrop is black, give or take
+const BACKDROP_MAX = 24;
+const skillIcons = new Map<string, HTMLCanvasElement>();
+
+/**
+ * A skill's icon without its black backdrop, cropped to the art and edged in `outline`. Only
+ * black reaching in from the border goes, so dark parts inside the art stay. Cached.
+ * @returns undefined while its imageset loads
+ */
+export const skillIcon = (skin: string, outline: string) => {
+  const cached = skillIcons.get(skin);
+  if (cached) return cached;
+  const [setName, column, row] = G.positions[skin] ?? G.positions.placeholder;
+  const { file, size } = G.imagesets[setName || 'pack_20'];
+  const image = getImage(file);
+  if (!isReady(image)) return undefined;
+  const art = document.createElement('canvas');
+  art.width = art.height = size;
+  const ctx = art.getContext('2d')!;
+  ctx.drawImage(image, column * size, row * size, size, size, 0, 0, size, size);
+  const pixels = ctx.getImageData(0, 0, size, size);
+  const { data } = pixels;
+  const queue: [number, number][] = [];
+  for (let i = 0; i < size; i++) queue.push([i, 0], [i, size - 1], [0, i], [size - 1, i]);
+  const seen = new Set<number>();
+  while (queue.length) {
+    const [x, y] = queue.pop()!;
+    const at = (y * size + x) * 4;
+    if (x < 0 || y < 0 || x >= size || y >= size || seen.has(at)) continue;
+    seen.add(at);
+    if (data[at + 3] && Math.max(data[at], data[at + 1], data[at + 2]) > BACKDROP_MAX) continue;
+    data[at + 3] = 0;
+    queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const solid = [...Array(size * size).keys()].filter((i) => data[i * 4 + 3]);
+  const xs = solid.map((i) => i % size);
+  const ys = solid.map((i) => Math.floor(i / size));
+  // an all-black icon keeps its full, empty square
+  const left = solid.length ? Math.min(...xs) : 0;
+  const top = solid.length ? Math.min(...ys) : 0;
+  const out = document.createElement('canvas');
+  out.width = (solid.length ? Math.max(...xs) : size - 1) - left + 3;
+  out.height = (solid.length ? Math.max(...ys) : size - 1) - top + 3;
+  const target = out.getContext('2d')!;
+  for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) target.drawImage(art, dx - left, dy - top);
+  target.globalCompositeOperation = 'source-in';
+  target.fillStyle = outline;
+  target.fillRect(0, 0, out.width, out.height);
+  target.globalCompositeOperation = 'source-over';
+  target.drawImage(art, 1 - left, 1 - top);
+  skillIcons.set(skin, out);
+  return out;
+};
+
+/** A merchant's stand, its bottom centre at (x, y); G.positions cuts these from a tileset by px */
+export const drawStand = (ctx: CanvasRenderingContext2D, texture: string, x: number, y: number) => {
+  const cut = G.positions[texture];
+  if (!cut || cut.length < 5) return;
+  const [tileset, sx, sy, w, h] = cut;
+  const image = getImage(G.tilesets[tileset].file);
+  if (isReady(image)) ctx.drawImage(image, sx, sy, w, h, Math.round(x - w / 2), Math.round(y - h), w, h);
 };
 
 /** CSS for an icon cut from its imageset at a fixed size, as the client's item_container does */

@@ -58,9 +58,9 @@ const LivePage: React.FC = () => {
     <div className="fixed inset-0 overflow-hidden select-none font-sans">
       <MapCanvas feedRef={feedRef} focus={focus} />
 
-      <div className="absolute top-3 left-3 flex flex-col gap-2 pointer-events-none">
+      <div className="absolute top-3 bottom-14 left-3 flex flex-col gap-2 pointer-events-none">
         {groups.map(([party, members]) => (
-          <div key={party || '-'} className="flex flex-col gap-2">
+          <div key={party || '-'} className="shrink-0 flex flex-col gap-2">
             <div className="pl-2 font-title small-caps text-sm text-hud-accent [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
               {party ? `Party · ${party}` : 'No party'}
             </div>

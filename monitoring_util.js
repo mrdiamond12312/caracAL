@@ -30,6 +30,10 @@ const STAT_FIELDS = [
   "s",
   //channels, town() shows the transport animation
   "c",
+  //walk cycle pace, merchant stand and gear glow
+  "speed",
+  "stand",
+  "pzazz",
 ];
 
 //only what the live map draws, sent 20 times a second
@@ -61,6 +65,12 @@ function pack_entity(ent) {
     c: ent.c,
     tp: ent.tp,
     motion: ent.motion,
+    //npcs are live entities too; the map knows their kind by G.npcs[npc]
+    npc: ent.npc,
+    direction: ent.npc && ent.direction,
+    speed: ent.speed,
+    stand: ent.stand,
+    pzazz: ent.pzazz,
     //weapons are drawn in hand, nothing else of the gear is needed
     slots: ent.slots && {
       mainhand: ent.slots.mainhand && pick(ent.slots.mainhand, ["name", "level"]),
@@ -93,6 +103,7 @@ const HIT_FIELDS = [
   "guardian_mp",
   "lifesteal",
   "manasteal",
+  "shield_reaction",
   "projectile",
   "stacked",
   "x",
@@ -109,6 +120,7 @@ const ACTION_FIELDS = [
   "heal",
   "x",
   "y",
+  "shield",
 ];
 
 const pick = (data, fields) => {
@@ -139,6 +151,17 @@ function register_stat_beat(g_con) {
   g_con.socket?.on("disappear", (data) => {
     if (data.effect || data.invis) fx.push({ event: "disappear", ...pick(data, ["id", "effect", "invis"]) });
   });
+  g_con.socket?.on("light", (data) => fx.push({ event: "light", name: data.name }));
+  g_con.socket?.on("upgrade", (data) =>
+    fx.push({ event: "upgrade", ...pick(data, ["type", "success"]) }),
+  );
+  g_con.socket?.on("emote", (data) =>
+    fx.push({ event: "emote", type: data.name, name: data.player, ...pick(data, ["target", "variation"]) }),
+  );
+  g_con.socket?.on("tavern", (data) => {
+    if (["bet", "won", "lost"].includes(data.event) && !["wheel", "slots"].includes(data.type))
+      fx.push({ event: "tavern", type: data.event, ...pick(data, ["name", "net", "gold"]) });
+  });
   g_con.caracAL.stat_beat = setInterval(() => {
     const character = g_con.character;
     const result = { type: "stat_beat" };
@@ -154,7 +177,7 @@ function register_stat_beat(g_con) {
       .filter((chest) => chest.map === character.map)
       .map((chest) => pick(chest, ["id", "x", "y", "chest"]));
     result.entities = Object.values(g_con.entities)
-      .filter((ent) => !ent.npc && !ent.dead)
+      .filter((ent) => !ent.dead)
       .map(pack_entity);
     result.hits = hits;
     result.actions = actions;
