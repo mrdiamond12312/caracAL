@@ -54,6 +54,8 @@ Changes in `monitoring_util.js` or the coordinator need a caracAL restart. Page 
 
 `ecuCombatText.ts` fakes just enough of the AL client for the module to run: `window.PIXI` (Text/Container), `entities`, `map`, `socket`, `colors`, `d_text` and `step_d_texts`. It replays each hit the way the client's `socket.on("hit")` handler does, and draws the text objects the module creates on the canvas.
 
+Icons come from the game: the skill behind a pack total or heal, the potion by amount, the debuff's own, the lifesteal scroll, and coins for gold (`skinsOf` in `ecuCombatText.ts`). The module's emoji are the fallback.
+
 The adapter decides where texts go and how they look, so crowded fights stay readable: `textLayout.ts` seats each text on a free spot, off names and hp bars, and all rise at one speed (`node standalones/test_text_layout.js` checks it). Outline, size limits, repeat counts (`REFLECT! ×3`) and the white rim on the selected character's own numbers are in `ecuCombatText.ts`; the prefs are in `lib/settings.ts`.
 
 To update from enhance-comm-ui:

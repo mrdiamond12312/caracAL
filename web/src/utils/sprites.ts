@@ -571,18 +571,22 @@ export const drawCharacter = (
 
 // a skill icon's backdrop is black, give or take
 const BACKDROP_MAX = 24;
+/** names the coin stack of the client's gold animation; its `gold` icon is a bar */
+export const COINS = 'coins';
 const skillIcons = new Map<string, HTMLCanvasElement>();
 
 /**
- * A skill's icon without its black backdrop, cropped to the art and edged in `outline`. Only
- * black reaching in from the border goes, so dark parts inside the art stay. Cached.
+ * A skill or item icon without its black backdrop, if it has one, cropped to the art and edged in
+ * `outline`. Only black reaching in from the border goes, so dark parts inside the art stay. Cached.
  * @returns undefined while its imageset loads
  */
 export const skillIcon = (skin: string, outline: string) => {
   const cached = skillIcons.get(skin);
   if (cached) return cached;
-  const [setName, column, row] = G.positions[skin] ?? G.positions.placeholder;
-  const { file, size } = G.imagesets[setName || 'pack_20'];
+  const [setName, column, row] =
+    skin === COINS ? ['', 0, 0] : (G.positions[skin] ?? G.positions.placeholder);
+  const { file, size } =
+    skin === COINS ? { file: G.animations.gold.file, size: 20 } : G.imagesets[setName || 'pack_20'];
   const image = getImage(file);
   if (!isReady(image)) return undefined;
   const art = document.createElement('canvas');
@@ -592,7 +596,9 @@ export const skillIcon = (skin: string, outline: string) => {
   const pixels = ctx.getImageData(0, 0, size, size);
   const { data } = pixels;
   const queue: [number, number][] = [];
-  for (let i = 0; i < size; i++) queue.push([i, 0], [i, size - 1], [0, i], [size - 1, i]);
+  // item icons are cut out already, and their dark edges must stay
+  const hasBackdrop = data[3] > 0;
+  for (let i = 0; hasBackdrop && i < size; i++) queue.push([i, 0], [i, size - 1], [0, i], [size - 1, i]);
   const seen = new Set<number>();
   while (queue.length) {
     const [x, y] = queue.pop()!;

@@ -1,6 +1,7 @@
 import { installCombatText } from '@/lib/ecu/host/combatText';
 
-import { skillIcon } from '@/utils/sprites';
+import { conditionDisplayName, isConditionDebuff } from '@/lib/ecu/lib/gameIcon';
+import { COINS, skillIcon } from '@/utils/sprites';
 
 import { createTextLayout, keepClear, type TBox, type TLabel } from './textLayout';
 
@@ -56,20 +57,45 @@ const brighten = (color: string) => {
   return `rgb(${rgb.map((value) => Math.round(value + (255 - value) * mix)).join(' ')})`;
 };
 
-/** The skill icon shown instead of the module's emoji, for pack totals and heals */
-const skillSkin = (node: Node): string | undefined => {
-  const meta = metaOf(node);
-  if (!meta || !(meta.icon || meta.blastCount)) return undefined;
-  // a ranger's healing arrow is a plain attack, its bow says more
-  if (!node.skill || node.skill === 'attack') return undefined;
-  return G.skills[node.skill as string]?.skin;
+// conditions with a generic icon that one skill stands for
+const CONDITION_SKILLS: Record<string, string> = { tangled: 'entangle', fingered: '4fingers' };
+
+const LIFESTEAL = '\u{1F9DB}';
+
+/** A debuff's own icon, which for Cursed or Marked is its skill's */
+const debuffSkin = (key: string): string | undefined => {
+  const skin = G.skills[CONDITION_SKILLS[key]]?.skin ?? G.conditions[key]?.skin;
+  return G.positions[skin] ? skin : undefined;
 };
-const iconSpace = (node: Node) => (skillSkin(node) ? ICON_SIZE + ICON_GAP : 0);
+
+/** What restored `amount`: the potion that gives as much, or else the regen skill */
+const potionSkin = (kind: 'hp' | 'mp', amount: number): string | undefined => {
+  const potion = Object.values<any>(G.items).find(
+    (item) => item.type === 'pot' && item.gives?.some(([stat, given]: [string, number]) => stat === kind && given === amount),
+  );
+  return (potion ?? G.skills[`regen_${kind}`])?.skin;
+};
+
+/** The game icons shown before a text, in place of the module's emoji */
+const skinsOf = (node: Node): string[] => {
+  if (node.skins) return node.skins as string[];
+  const meta = metaOf(node);
+  if (meta?.color === 'gold') return [COINS];
+  if (!meta || !(meta.icon || meta.blastCount)) return [];
+  if (meta.icon === LIFESTEAL) return [G.conditions.mlifesteal.skin];
+  // a ranger's healing arrow is a plain attack, its bow says more
+  if (!node.skill || node.skill === 'attack') return [];
+  return [G.skills[node.skill as string]?.skin ?? []].flat();
+};
+const iconSpace = (node: Node) => {
+  const count = skinsOf(node).length;
+  return count && count * ICON_SIZE + ICON_GAP;
+};
 
 /** The text as shown: "×7" targets, repeats counted, no "(+237)" last-hit suffix, thousands grouped */
 const linesOf = (node: Node) =>
-  String(node.text)
-    .replace(skillSkin(node) ? (metaOf(node)?.icon ?? '') : '', '')
+  String(node.plainText ?? node.text)
+    .replace(skinsOf(node).length ? (metaOf(node)?.icon ?? '') : '', '')
     .replace(/(\d+)\u{1F47E} (\S+)/u, `×$1${node.critPack ? ' crit' : ''} $2`)
     .replace(/ \(\+\d+\)$/, '')
     .replace(/\d{4,}/g, (digits) => Number(digits).toLocaleString('en-US'))
@@ -211,13 +237,13 @@ const drawText = (ctx: CanvasRenderingContext2D, node: Node) => {
     style.fill.forEach((color, i) => gradient.addColorStop(stops[i] ?? 1, brighten(color)));
     return gradient;
   };
-  const skin = skillSkin(node);
-  const icon = skin && skillIcon(skin, OUTLINE);
-  if (icon) {
+  skinsOf(node).forEach((skin, i) => {
+    const icon = skillIcon(skin, OUTLINE);
+    if (!icon) return;
     const scale = ICON_SIZE / Math.max(icon.width, icon.height);
     const [w, h] = [icon.width * scale, icon.height * scale];
-    ctx.drawImage(icon, left + (ICON_SIZE - w) / 2, top + (height - h) / 2, w, h);
-  }
+    ctx.drawImage(icon, left + i * ICON_SIZE + (ICON_SIZE - w) / 2, top + (height - h) / 2, w, h);
+  });
   lines.forEach((line, i) => {
     const x = left + (width + iconSpace(node)) / 2;
     const y = top + OUTLINE_WIDTH / 2 + i * lineHeight;
@@ -451,9 +477,14 @@ export const createEcuCombatText = () => {
         y?: unknown,
         args?: unknown,
       ) => void;
+      const before = new Set(map.children);
       if (entity) dText(text.message, entity, args);
       else if (text.x !== undefined && text.y !== undefined)
         dText(text.message, text.x, text.y, args);
+      // the server names potion and regen texts by their sound
+      if (args.s !== 'hp' && args.s !== 'mp') continue;
+      const skin = potionSkin(args.s, Number(text.message));
+      for (const node of map.children) if (skin && !before.has(node)) node.skins = [skin];
     }
   };
 
@@ -463,12 +494,35 @@ export const createEcuCombatText = () => {
     if (entity) (client.d_text as (message: string, target: unknown, args?: unknown) => void)(message, entity, args);
   };
 
+  /** swaps a debuff row's emoji for game icons; the module writes one emoji per debuff, in order */
+  const dressDebuffs = (row: Node, owner: TEntityNode) => {
+    const s = (owner.s ?? {}) as Record<string, unknown>;
+    const keys = Object.keys(s).filter((key) => key !== 'burned' && s[key] && isConditionDebuff(key));
+    const emoji = [...new Intl.Segmenter().segment(row.text ?? '')].map(({ segment }) => segment);
+    // the module is a frame behind a change
+    if (keys.length !== emoji.length) return;
+    row.skins = keys.flatMap((key) => debuffSkin(key) ?? []);
+    row.plainText = emoji.filter((_, i) => !debuffSkin(keys[i])).join('');
+  };
+
+  /** the same for its callout: "👁️ CURSED" */
+  const dressCallout = (node: Node) => {
+    const name = node.text?.split(' ').slice(1).join(' ');
+    // by name, since the debuff itself can be over already
+    const key = Object.keys(G.conditions).find(
+      (condition) => isConditionDebuff(condition) && conditionDisplayName(condition).toUpperCase() === name,
+    );
+    const skin = key && debuffSkin(key);
+    if (skin) (node.skins = [skin]), (node.plainText = name);
+  };
+
   /** burn totals and debuff icons under the feet; where mobs stack, the biggest burn shows */
   const footLabels = () => {
     const labels: (TBox & { node: Node; owner: Node; burn: number })[] = [];
     for (const owner of nodes.values())
       for (const node of owner.children) {
         if (!node.visible) continue;
+        if (!/\d/.test(node.text ?? '')) dressDebuffs(node, owner);
         const total = node.getLocalBounds();
         // the "tick / intensity" line hangs under the total
         const detail = node.children.find((child) => child.text?.includes(' / '));
@@ -514,6 +568,7 @@ export const createEcuCombatText = () => {
       if (!meta || node.alpha <= 0 || node.folded) continue;
       const callout = !/\d/.test(node.text ?? '');
       if (callout && meta.anchor) {
+        if (!node.startedAt) dressCallout(node);
         node.startedAt ??= meta.bornAt;
         const first = callouts.find(
           (shown) =>
