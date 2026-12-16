@@ -31,7 +31,7 @@ const EMBLEMS: Record<string, [target: string, frames: number, user?: number]> =
 
 // one-line callouts: [text, color, size, who it shows over]
 const CALLOUTS: Record<string, [text: string, color: string, size?: string, on?: string]> = {
-  magiport: ['M', '#3E97AA', 'huge', 'name'],
+  magiport: ['Magiport!', '#3E97AA', 'huge', 'name'],
   '+M': ['+M', '#67D385', undefined, 'name'],
   mcourage: ['OMG!', '#B9A08C', 'huge', 'name'],
   mfrenzy: ['OMG!!', '#B9A08C', 'huge', 'name'],

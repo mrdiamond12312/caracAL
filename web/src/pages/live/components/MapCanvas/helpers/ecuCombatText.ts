@@ -1,9 +1,12 @@
 import { installCombatText } from '@/lib/ecu/host/combatText';
 
+import { createTextLayout, keepClear, type TBox, type TLabel } from './textLayout';
+
 /**
  * enhance-comm-ui's combat text, run unchanged against a small stand-in of the AL client:
  * the module wraps `d_text` / `step_d_texts`, listens to `socket` hits and builds `PIXI.Text`
- * objects; this file feeds it the live hits and draws those objects on the map canvas.
+ * objects; this file feeds it the live hits and draws those objects on the map canvas. Where they
+ * go and how they are outlined is decided here, so a crowded fight stays readable.
  */
 
 /** where an entity stands, where its sprite tops out, and its drawn size */
@@ -15,16 +18,6 @@ type TStyle = {
   fontWeight?: string;
   fill?: string | string[];
   fillGradientStops?: number[];
-  stroke?: string;
-  strokeThickness?: number;
-  lineJoin?: CanvasLineJoin;
-  miterLimit?: number;
-  dropShadow?: boolean;
-  dropShadowColor?: string;
-  dropShadowDistance?: number;
-  dropShadowBlur?: number;
-  dropShadowAlpha?: number;
-  dropShadowAngle?: number;
   align?: CanvasTextAlign;
 };
 
@@ -33,8 +26,39 @@ const CLIENT_COLORS = { heal: '#EE4D93', hp: '#FF2E46', mp: '#3A62CE', gold: 'go
 // the user's HUD face; the module's own pick is a mono face
 const FONT = '"Inpin Hongmengti", Helvetica, sans-serif';
 
+// one dark outline for every text: the module's are tinted like the fill, or white and glowing
+const OUTLINE = '#16110d';
+const OUTLINE_WIDTH = 3;
+// a white rim around it marks the selected character's own numbers
+const MINE_RIM_WIDTH = 6;
+// the module's scales run from illegible to shouting
+const MIN_SCALE = 0.9;
+const MAX_SCALE = 1.5;
+const MAX_CALLOUT_SCALE = 1.1;
+// a callout repeated within this counts up the one on screen; after it, that one has risen clear
+const REPEAT_MS = 1500;
+
 const measure = document.createElement('canvas').getContext('2d')!;
 const fontOf = (style: TStyle) => `${style.fontWeight ?? 'bold'} ${style.fontSize ?? 14}px ${FONT}`;
+
+/** Dark fills (mp, reflect, grey) mixed toward white until they stand off the outline */
+const MIN_LUMA = 130;
+const brighten = (color: string) => {
+  const rgb = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+  const luma = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
+  // not a #rrggbb color gives NaN and stays as it is
+  if (!(luma < MIN_LUMA)) return color;
+  const mix = (MIN_LUMA - luma) / (255 - luma);
+  return `rgb(${rgb.map((value) => Math.round(value + (255 - value) * mix)).join(' ')})`;
+};
+
+/** The text as shown: repeats counted, no "(+237)" last-hit suffix, thousands grouped */
+const linesOf = (node: Node) =>
+  String(node.text)
+    .replace(/ \(\+\d+\)$/, '')
+    .replace(/\d{4,}/g, (digits) => Number(digits).toLocaleString('en-US'))
+    .concat(node.repeats ? ` ×${Number(node.repeats) + 1}` : '')
+    .split('\n');
 
 /** The part of PIXI.DisplayObject / Container / Text the module touches */
 class Node {
@@ -99,14 +123,13 @@ class Node {
   getLocalBounds() {
     if (!this.style || this.text === undefined) return { x: 0, y: 0, width: 0, height: 0 };
     measure.font = fontOf(this.style);
-    const lines = String(this.text).split('\n');
+    const lines = linesOf(this);
     const size = this.style.fontSize ?? 14;
-    const stroke = this.style.strokeThickness ?? 0;
     return {
       x: 0,
       y: 0,
-      width: Math.max(...lines.map((line) => measure.measureText(line).width)) + stroke,
-      height: lines.length * size * 1.15 + stroke,
+      width: Math.max(...lines.map((line) => measure.measureText(line).width)) + OUTLINE_WIDTH,
+      height: lines.length * size * 1.15 + OUTLINE_WIDTH,
     };
   }
 }
@@ -118,6 +141,21 @@ class Text extends Node {
     this.style = { ...style };
   }
 }
+
+/** What the module keeps on each floating text, the fields read here */
+type TFloaterMeta = {
+  followX: number;
+  followY: number;
+  baseScale: number;
+  mergedAt?: number;
+  blastCount?: number;
+  mine?: boolean;
+  color?: string;
+  bornAt: number;
+  /** status texts: whose head they belong to */
+  anchor?: { entity: unknown };
+};
+const metaOf = (node: Node) => node.__ecuCombat as TFloaterMeta | undefined;
 
 type TEntityNode = Node & {
   id: string;
@@ -134,7 +172,7 @@ type TClientWindow = typeof window & Record<string, unknown>;
 const drawText = (ctx: CanvasRenderingContext2D, node: Node) => {
   const style = node.style!;
   const size = style.fontSize ?? 14;
-  const lines = String(node.text).split('\n');
+  const lines = linesOf(node);
   const lineHeight = size * 1.15;
   const { width, height } = node.getLocalBounds();
   // anchor is a fraction of the text box, like PIXI
@@ -143,43 +181,34 @@ const drawText = (ctx: CanvasRenderingContext2D, node: Node) => {
   ctx.font = fontOf(style);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.lineJoin = style.lineJoin ?? 'round';
-  ctx.miterLimit = style.miterLimit ?? 10;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = OUTLINE_WIDTH;
+  ctx.strokeStyle = OUTLINE;
   const fillOf = (lineTop: number) => {
-    if (!Array.isArray(style.fill)) return style.fill ?? '#ffffff';
+    if (!Array.isArray(style.fill)) return brighten(style.fill ?? '#ffffff');
     // PIXI's vertical gradient fill, per line
     const gradient = ctx.createLinearGradient(0, lineTop, 0, lineTop + size);
     const stops = style.fillGradientStops ?? style.fill.map((_, i) => i / (style.fill!.length - 1));
-    style.fill.forEach((color, i) => gradient.addColorStop(stops[i] ?? 1, color));
+    style.fill.forEach((color, i) => gradient.addColorStop(stops[i] ?? 1, brighten(color)));
     return gradient;
   };
   lines.forEach((line, i) => {
     const x = left + width / 2;
-    const y = top + (style.strokeThickness ?? 0) / 2 + i * lineHeight;
-    if (style.dropShadow) {
-      ctx.save();
-      const angle = style.dropShadowAngle ?? Math.PI / 6;
-      const distance = style.dropShadowDistance ?? 0;
-      ctx.shadowColor = style.dropShadowColor ?? '#000000';
-      ctx.shadowBlur = style.dropShadowBlur ?? 0;
-      ctx.shadowOffsetX = Math.cos(angle) * distance;
-      ctx.shadowOffsetY = Math.sin(angle) * distance;
-      ctx.globalAlpha *= style.dropShadowAlpha ?? 1;
-      ctx.fillStyle = fillOf(y);
-      ctx.fillText(line, x, y);
-      ctx.restore();
-    }
-    if (style.stroke && style.strokeThickness) {
-      ctx.lineWidth = style.strokeThickness;
-      ctx.strokeStyle = style.stroke;
+    const y = top + OUTLINE_WIDTH / 2 + i * lineHeight;
+    if (metaOf(node)?.mine) {
+      ctx.lineWidth = MINE_RIM_WIDTH;
+      ctx.strokeStyle = '#ffffff';
       ctx.strokeText(line, x, y);
+      ctx.lineWidth = OUTLINE_WIDTH;
+      ctx.strokeStyle = OUTLINE;
     }
+    ctx.strokeText(line, x, y);
     ctx.fillStyle = fillOf(y);
     ctx.fillText(line, x, y);
   });
 };
 
-/** PIXI-style draw: position, rotation, scale and alpha compose down the tree, children by zIndex */
+/** PIXI-style draw: position, rotation, scale and alpha compose down the tree */
 const drawNode = (ctx: CanvasRenderingContext2D, node: Node) => {
   if (!node.visible || node.destroyed || node.alpha <= 0) return;
   ctx.save();
@@ -188,7 +217,8 @@ const drawNode = (ctx: CanvasRenderingContext2D, node: Node) => {
   ctx.scale(node.scale.x, node.scale.y);
   ctx.globalAlpha *= node.alpha;
   if (node.style && node.text !== undefined && node.text !== '') drawText(ctx, node);
-  [...node.children].sort((a, b) => a.zIndex - b.zIndex).forEach((child) => drawNode(ctx, child));
+  // a floating text's children are twinkles, noise in a crowd
+  if (!metaOf(node)) node.children.forEach((child) => drawNode(ctx, child));
   ctx.restore();
 };
 
@@ -273,6 +303,7 @@ export const createEcuCombatText = () => {
   };
   const map = new Node();
   const nodes = new Map<string, TEntityNode>();
+  const layout = createTextLayout();
 
   Object.assign(client, {
     PIXI: {
@@ -377,11 +408,96 @@ export const createEcuCombatText = () => {
     if (entity) (client.d_text as (message: string, target: unknown, args?: unknown) => void)(message, entity, args);
   };
 
+  /** burn totals and debuff icons under the feet; where mobs stack, the biggest burn shows */
+  const footLabels = () => {
+    const labels: (TBox & { node: Node; owner: Node; burn: number })[] = [];
+    for (const owner of nodes.values())
+      for (const node of owner.children) {
+        if (!node.visible) continue;
+        const total = node.getLocalBounds();
+        // the "tick / intensity" line hangs under the total
+        const detail = node.children.find((child) => child.text?.includes(' / '));
+        const under = detail?.getLocalBounds();
+        const width = Math.max(total.width, under?.width ?? 0);
+        const height = detail && under ? detail.y + under.height : total.height;
+        const y = owner.y + node.y + height;
+        const burn = Number(node.text?.replace(/,/g, '')) || 0;
+        labels.push({ node, owner, burn, x: owner.x, y, w: width, h: height });
+      }
+    return keepClear(labels.sort((a, b) => b.burn - a.burn));
+  };
+
+  /** names and hp bars, which new texts keep off */
+  const nameplates = (): TBox[] => {
+    measure.font = fontOf({ fontSize: 8 });
+    return [...nodes.values()].map((node) => {
+      const top = node.y - Number(node.aheight);
+      return node.type === 'monster'
+        ? { x: node.x, y: top + 5, w: 28, h: 6 }
+        : { x: node.x, y: top + 10, w: measure.measureText(String(node.name)).width + 2, h: 10 };
+    });
+  };
+
   /** steps every entity's floaters (the client's per-frame step_d_texts) and draws them */
   const draw = (ctx: CanvasRenderingContext2D) => {
     const step = client.step_d_texts as (entity: TEntityNode) => void;
     for (const node of nodes.values()) step(node);
-    drawNode(ctx, map);
+
+    const feet = footLabels();
+    for (const { node, owner } of feet) {
+      ctx.save();
+      ctx.translate(owner.x, owner.y);
+      drawNode(ctx, node);
+      ctx.restore();
+    }
+
+    const now = performance.now();
+    const callouts: { node: Node; meta: TFloaterMeta }[] = [];
+    const labels: (TLabel & { key: Node })[] = [];
+    for (const node of map.children) {
+      const meta = metaOf(node);
+      if (!meta || node.alpha <= 0 || node.folded) continue;
+      const callout = !/\d/.test(node.text ?? '');
+      if (callout && meta.anchor) {
+        node.startedAt ??= meta.bornAt;
+        const first = callouts.find(
+          (shown) =>
+            shown.node.text === node.text &&
+            shown.meta.anchor?.entity === meta.anchor?.entity &&
+            meta.bornAt - Number(shown.node.startedAt) < REPEAT_MS,
+        );
+        if (first) {
+          node.folded = true;
+          first.node.repeats = Number(first.node.repeats ?? 0) + 1;
+          // replays its pop and keeps it up as long as the repeat would have been
+          first.meta.bornAt = meta.bornAt;
+          continue;
+        }
+        callouts.push({ node, meta });
+      }
+      meta.baseScale = Math.min(
+        callout ? MAX_CALLOUT_SCALE : MAX_SCALE,
+        Math.max(MIN_SCALE, meta.baseScale),
+      );
+      // the module grows merged numbers by half, so minor hits would outgrow real ones
+      meta.mergedAt = undefined;
+      const { width, height } = node.getLocalBounds();
+      const rim = meta.mine ? MINE_RIM_WIDTH - OUTLINE_WIDTH : 0;
+      labels.push({
+        key: node,
+        x: meta.followX,
+        y: meta.followY,
+        w: (width + rim) * meta.baseScale,
+        h: (height + rim) * meta.baseScale,
+        column: callout,
+        important: !!meta.mine || meta.blastCount !== undefined || meta.color === 'heal' || callout,
+      });
+    }
+    for (const [key, at] of layout(labels, [...nameplates(), ...feet], now)) {
+      const node = key as Node;
+      (node.x = at.x), (node.y = at.y);
+      drawNode(ctx, node);
+    }
   };
 
   const clear = () => {

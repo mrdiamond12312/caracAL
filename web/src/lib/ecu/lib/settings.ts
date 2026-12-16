@@ -3,7 +3,17 @@ import { COMBAT_TEXT_PREFS_CURRENT, type CombatTextPrefs } from './combatTextSet
 
 type TSettings = { combatTextEnabled: boolean; combatText: CombatTextPrefs };
 
-let settings: TSettings = { combatTextEnabled: true, combatText: { ...COMBAT_TEXT_PREFS_CURRENT } };
+let settings: TSettings = {
+  combatTextEnabled: true,
+  combatText: {
+    ...COMBAT_TEXT_PREFS_CURRENT,
+    alpha: 1,
+    // the longest the module allows: fewer, larger totals
+    mergeWindowMs: 500,
+    // the faint "2X" behind crits reads as a second number
+    critBackdropAlpha: 0,
+  },
+};
 
 export function getSettings(): TSettings {
   return settings;
