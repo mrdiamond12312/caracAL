@@ -1,4 +1,5 @@
-import React from 'react';
+import { CaretLeft, CaretRight } from '@phosphor-icons/react';
+import React, { useState } from 'react';
 
 import { StaggerBar } from '@/components/StaggerBar';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
@@ -11,6 +12,7 @@ export type TNearbyListProps = {
   ownNames: string[];
 };
 
+const OPEN_KEY = 'live.nearbyOpen';
 const MAX_PLAYERS = 99;
 const MAX_MONSTERS = 99;
 
@@ -51,7 +53,7 @@ const PlayerRow: React.FC<{ entity: API.TEntity }> = ({ entity }) => {
         isDead={entity.rip}
         className="w-[63px] h-[63px]"
       />
-      <div className={`-ml-2 flex flex-col gap-0.5 pb-1.5 ${SMALL.width}`}>
+      <div className={`-ml-2 flex flex-col gap-0.5 pb-1.5 -rotate-2 origin-left ${SMALL.width}`}>
         <NameRow>
           <LevelTag level={entity.level} color={classColor} />
           {ClassIcon && (
@@ -94,7 +96,7 @@ const MonsterRow: React.FC<{ entity: API.TEntity; ownNames: string[] }> = ({
       <div className="flex items-end justify-center w-[63px] h-[48px]">
         <MonsterPortrait mtype={entity.mtype!} className="max-w-[44px] max-h-[44px]" />
       </div>
-      <div className={`-ml-2 flex flex-col gap-0.5 pb-1.5 ${SMALL.width}`}>
+      <div className={`-ml-2 flex flex-col gap-0.5 pb-1.5 -rotate-2 origin-left ${SMALL.width}`}>
         <NameRow>
           <LevelTag level={entity.level} color="#f4f4f4" />
           <span className="truncate">{G.monsters[entity.mtype!]?.name ?? entity.mtype}</span>
@@ -114,7 +116,7 @@ const MonsterRow: React.FC<{ entity: API.TEntity; ownNames: string[] }> = ({
 };
 
 // rows wrap into 2 columns, 3 on screens wide enough to keep the map's middle clear
-const COLUMNS = 'grid grid-cols-2 min-[1800px]:grid-cols-3 pb-4 gap-x-3 gap-y-1 w-max';
+const COLUMNS = 'grid grid-cols-2 min-[1800px]:grid-cols-3 pb-4 gap-x-1 md:gap-x-3 gap-y-1 w-max';
 
 // each list scrolls on its own; the page column lets clicks through, so they opt back in
 const SCROLL =
@@ -142,6 +144,14 @@ const groupByParty = (players: API.TEntity[]) => {
 
 /** Players around the focused character by party, and the monsters that have a target */
 export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
+  // starts folded on phones unless the user chose otherwise
+  const [isOpen, setIsOpen] = useState(
+    () => (localStorage.getItem(OPEN_KEY) ?? String(innerWidth >= 768)) === 'true',
+  );
+  const toggleHandler = () => {
+    localStorage.setItem(OPEN_KEY, String(!isOpen));
+    setIsOpen(!isOpen);
+  };
   const around = me.entities.filter((entity) => !ownNames.includes(entity.id) && !entity.rip && !entity.npc);
   const players = groupByParty(
     around
@@ -163,24 +173,40 @@ export const NearbyList: React.FC<TNearbyListProps> = ({ me, ownNames }) => {
     </div>
   );
   return (
-    <div className="min-h-0 flex flex-col items-start gap-1 mt-2 -rotate-2 origin-left">
-      <div className={SCROLL}>
-        {players.map(([party, members]) => (
-          <React.Fragment key={party || '-'}>
-            {heading(party ? `Party · ${party}` : 'No party')}
-            <div className={COLUMNS}>
-              {members.map((entity) => (
-                <PlayerRow key={entity.id} entity={entity} />
-              ))}
-            </div>
-          </React.Fragment>
-        ))}
-      </div>
-      {monsters.length > 0 && heading('Fighting')}
-      <div className={`${COLUMNS} ${SCROLL}`}>
-        {monsters.map((entity) => (
-          <MonsterRow key={entity.id} entity={entity} ownNames={ownNames} />
-        ))}
+    <div className="min-h-0 flex flex-col items-start gap-1 mt-2">
+      <button
+        type="button"
+        onClick={toggleHandler}
+        aria-expanded={isOpen}
+        className="pointer-events-auto shrink-0 flex items-center gap-1.5 h-9 px-2 bg-hud-panel/80 font-title small-caps text-sm text-hud-accent"
+      >
+        {isOpen ? <CaretLeft weight="bold" /> : <CaretRight weight="bold" />}
+        Nearby · {players.reduce((sum, [, members]) => sum + members.length, monsters.length)}
+      </button>
+      {/* a drawer: slides off the left edge; zoomed down on phones so both columns fit */}
+      <div
+        className={`min-h-0 flex flex-col items-start gap-1 transition-all duration-300 max-md:[zoom:0.75] ${
+          isOpen ? '' : 'invisible -translate-x-[calc(100%+12px)]'
+        }`}
+      >
+        <div className={SCROLL}>
+          {players.map(([party, members]) => (
+            <React.Fragment key={party || '-'}>
+              {heading(party ? `Party · ${party}` : 'No party')}
+              <div className={COLUMNS}>
+                {members.map((entity) => (
+                  <PlayerRow key={entity.id} entity={entity} />
+                ))}
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+        {monsters.length > 0 && heading('Fighting')}
+        <div className={`${COLUMNS} ${SCROLL}`}>
+          {monsters.map((entity) => (
+            <MonsterRow key={entity.id} entity={entity} ownNames={ownNames} />
+          ))}
+        </div>
       </div>
     </div>
   );

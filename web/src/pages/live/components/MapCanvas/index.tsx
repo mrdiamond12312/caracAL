@@ -3,7 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { MAP_SCALE } from '@/const/live';
 import { directionOf, glowOf } from '@/utils/sprites';
 
-import { drawEntities, drawNpcs, readPalette } from './helpers/drawEntities';
+import { drawEntities, drawNames, drawNpcs, readPalette } from './helpers/drawEntities';
 import { getMapCanvas } from './helpers/drawMap';
 import { createChests } from './helpers/chests';
 import { createEcuCombatText, type TAnchor } from './helpers/ecuCombatText';
@@ -197,6 +197,7 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
       combatText.ingest(newHits, freshTexts(texts, focus));
       fx.drawMap(ctx);
       combatText.draw(ctx);
+      drawNames(ctx, entities, anchors, ownNames, palette);
     };
     render();
     return () => cancelAnimationFrame(frameId);

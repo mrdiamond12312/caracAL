@@ -62,6 +62,8 @@ export const parse = (raw?: string) => {
 
 /** lastCryptInstance -> Last crypt instance */
 export const humanize = (key: string) => {
+  // a capital first letter is a name or id (MerchantMooh, EUI), not a camelCase field
+  if (/^[A-Z]/.test(key)) return key;
   const words = key
     .replace(/_/g, ' ')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')

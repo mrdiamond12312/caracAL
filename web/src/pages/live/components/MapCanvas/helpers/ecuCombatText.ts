@@ -543,7 +543,7 @@ export const createEcuCombatText = () => {
       const top = node.y - Number(node.aheight);
       return node.type === 'monster'
         ? { x: node.x, y: top + 5, w: 28, h: 6 }
-        : { x: node.x, y: top + 10, w: measure.measureText(String(node.name)).width + 2, h: 10 };
+        : { x: node.x, y: top + 10, w: measure.measureText(String(node.name)).width + 10, h: 12 };
     });
   };
 

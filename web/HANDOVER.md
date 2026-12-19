@@ -47,6 +47,8 @@ Changes in `monitoring_util.js` or the coordinator need a caracAL restart. Page 
 
 ## Combat text: how it works
 
+To bring the 2026-12-16 changes to enhance-comm-ui itself, see `HANDOVER-COMBAT-TEXT.md`.
+
 `lib/ecu/` holds **unchanged copies** of enhance-comm-ui@560e66a (`E:\userinterface\enhance-comm-ui`): `host/combatText.ts` and its `lib/*`. Three small stand-ins replace its heavy dependencies:
 - `host/al.ts`
 - `lib/settings.ts`

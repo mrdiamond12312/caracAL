@@ -16,9 +16,18 @@ import { LogFeed } from './components/LogFeed';
 import { LogModal } from './components/LogModal';
 import { MapCanvas } from './components/MapCanvas';
 import { NearbyList } from './components/NearbyList';
+import { parse } from './components/StorageTab/helpers/format';
 import { useFocus } from './hooks/useFocus';
 
 const SIDEBAR_KEY = 'live.sidebarOpen';
+// party_plan's own cutoff (REALM_BEAT_STALE_MS)
+const REALM_STALE_MS = 30_000;
+
+/** The server a character last reported, e.g. USIII; undefined when its report is stale */
+const realmOf = (storage: API.TStorage, name: string): string | undefined => {
+  const saved = parse(storage.local[`cstore_realmBeat:${name}`]);
+  return saved && Date.now() - saved.at < REALM_STALE_MS ? saved.realm : undefined;
+};
 
 const LivePage: React.FC = () => {
   const { feed, feedRef, isConnected } = useLiveFeed();
@@ -70,6 +79,7 @@ const LivePage: React.FC = () => {
                   key={name}
                   name={name}
                   beat={feed.beats[name]}
+                  realm={realmOf(storage, name)}
                   isFocused={name === focus}
                   isPinned={name === pinned}
                   showGear={view === VIEW.gear}

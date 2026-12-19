@@ -21,6 +21,8 @@ import { Portrait } from '../Portrait';
 export type TCharacterHudProps = {
   name: string;
   beat: API.TBeat;
+  /** the server it is on, e.g. USIII */
+  realm?: string;
   isFocused: boolean;
   isPinned: boolean;
   /** equipment beside the bars, to watch it during fights */
@@ -41,7 +43,7 @@ export const CLASS_ICON: Record<string, React.ElementType> = {
 const HP_CUT = 6;
 // HP's top edge pinches this much at the portrait end
 const HP_TAPER = 8;
-const BAR_WIDTH = { focused: 320, idle: 224 };
+const BAR_WIDTH = { focused: 320, idle: 256 };
 const MP_CUT = 5;
 
 /** A roster character with no beat yet: its name while caracAL logs it in */
@@ -57,6 +59,7 @@ export const PendingHud: React.FC<{ name: string; connected: boolean }> = ({ nam
 export const CharacterHud: React.FC<TCharacterHudProps> = ({
   name,
   beat,
+  realm,
   isFocused,
   isPinned,
   showGear,
@@ -83,7 +86,7 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
         />
         <div
           className={`-ml-3 flex flex-col gap-1 pb-2 -rotate-2 origin-left transition-[width] duration-300 ${
-            isFocused ? 'w-80' : 'w-56'
+            isFocused ? 'w-80' : 'w-64'
           }`}
         >
           <div
@@ -101,7 +104,10 @@ export const CharacterHud: React.FC<TCharacterHudProps> = ({
               {name}
             </span>
             {isPinned && <PushPin weight="fill" size={14} className="shrink-0 text-hud-accent" />}
-            <span className="ml-auto shrink-0 text-sm text-neutral-400">{Math.round(beat.ping)}ms</span>
+            <span className="ml-auto shrink-0 text-sm text-neutral-400">
+              {realm && <span className="text-hud-accent">{realm} · </span>}
+              {Math.round(beat.ping)}ms
+            </span>
           </div>
           {/* Deadlock-style: the whole column leans as one piece */}
           <div className="relative text-sm">

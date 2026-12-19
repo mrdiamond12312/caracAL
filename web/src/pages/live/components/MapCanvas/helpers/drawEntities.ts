@@ -110,6 +110,8 @@ const drawBar = (
   ctx.fillRect(x - 12, y + 1, Math.max(0, 24 * ratio), 2);
 };
 
+const NAME_FONT = '8px "Inpin Hongmengti", Helvetica, sans-serif';
+
 const drawName = (
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -118,7 +120,7 @@ const drawName = (
   color: string,
   ink: string,
 ) => {
-  ctx.font = '8px "Inpin Hongmengti", Helvetica, sans-serif';
+  ctx.font = NAME_FONT;
   ctx.textAlign = 'center';
   ctx.lineWidth = 2;
   // the default miter join spikes out of the font's square corners
@@ -127,6 +129,26 @@ const drawName = (
   ctx.strokeText(text, x, y);
   ctx.lineJoin = 'miter';
   ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+};
+
+/** The nearby list's slanted level tag, around a name: no combat text looks like it */
+const drawNameTag: typeof drawName = (ctx, text, x, y, color, ink) => {
+  ctx.font = NAME_FONT;
+  ctx.textAlign = 'center';
+  const half = ctx.measureText(text).width / 2 + 4;
+  ctx.beginPath();
+  ctx.moveTo(x - half + 2, y - 8);
+  ctx.lineTo(x + half, y - 8);
+  ctx.lineTo(x + half - 2, y + 2);
+  ctx.lineTo(x - half, y + 2);
+  ctx.closePath();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = ink;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.fillStyle = ink;
   ctx.fillText(text, x, y);
 };
 
@@ -219,16 +241,27 @@ export const drawEntities = (
       ctx.restore();
       anchors.set(entity.id, anchor);
       fx.drawOver(ctx, entity.id, anchor);
-      if (anchor.isCharacter)
-        drawName(
-          ctx,
-          entity.name ?? entity.id,
-          x,
-          y - h - 2,
-          resolveClassColor(entity.ctype),
-          palette.ink,
-        );
     });
   ctx.globalAlpha = 1;
   return anchors;
+};
+
+/** Player names, drawn after the combat text so it passes behind them; own ones on top, as tags */
+export const drawNames = (
+  ctx: CanvasRenderingContext2D,
+  entities: API.TEntity[],
+  anchors: Map<string, TAnchor>,
+  ownNames: Set<string>,
+  palette: TPalette,
+) => {
+  const isOwn = (entity: API.TEntity) => ownNames.has(entity.id);
+  [...entities]
+    .sort((a, b) => Number(isOwn(a)) - Number(isOwn(b)) || a.y - b.y)
+    .forEach((entity) => {
+      const anchor = anchors.get(entity.id);
+      if (!anchor?.isCharacter) return;
+      const draw = isOwn(entity) ? drawNameTag : drawName;
+      const color = resolveClassColor(entity.ctype);
+      draw(ctx, entity.name ?? entity.id, anchor.x, anchor.top + 8, color, palette.ink);
+    });
 };
