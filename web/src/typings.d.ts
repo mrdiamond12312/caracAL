@@ -94,6 +94,18 @@ declare namespace API {
     speed?: number;
     stand?: string | false;
     pzazz?: number;
+    attack?: number;
+    frequency?: number;
+    range?: number;
+    armor?: number;
+    resistance?: number;
+    crit?: number;
+    evasion?: number;
+    lifesteal?: number;
+    /** multipliers, 1 without any bonus */
+    goldm?: number;
+    luckm?: number;
+    xpm?: number;
   };
 
   /** one 30s sample of every running character, from caracAL's history file */
@@ -194,8 +206,11 @@ declare namespace API {
     [field: string]: any;
   };
 
-  /** live conditions: burn intensity, debuffs */
-  type TConditions = Record<string, { intensity?: number; ms?: number } | undefined>;
+  /** live conditions: buffs, debuffs, burn intensity */
+  type TConditions = Record<
+    string,
+    { intensity?: number; ms?: number; s?: number; f?: string; [field: string]: any } | undefined
+  >;
 
   type TLiveFeed = {
     beats: Record<string, TBeat>;

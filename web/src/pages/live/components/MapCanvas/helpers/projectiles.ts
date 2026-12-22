@@ -1,4 +1,5 @@
-import { applyGlow, getImage, isReady, type TGlow } from '@/utils/sprites';
+import type { TGlow } from '@/utils/glow';
+import { applyGlow, getImage, isReady } from '@/utils/sprites';
 
 import type { TAnchor } from './ecuCombatText';
 
@@ -173,16 +174,19 @@ export const createProjectiles = () => {
         if (!glowed) {
           const pad = Math.ceil(distance) + 2;
           const canvas = document.createElement('canvas');
-          canvas.width = width * 2 + pad * 2;
-          canvas.height = height * 2 + pad * 2;
+          // the glow is as wide around a smaller shot, so the frame is scaled before it
+          const [w, h] = [Math.round(width * 2 * scale), Math.round(height * 2 * scale)];
+          canvas.width = w + pad * 2;
+          canvas.height = h + pad * 2;
           const c = canvas.getContext('2d')!;
           c.imageSmoothingEnabled = false;
-          c.drawImage(image, frame * width, 0, width, height, pad, pad, width * 2, height * 2);
+          c.drawImage(image, frame * width, 0, width, height, pad, pad, w, h);
           glowed = { canvas: applyGlow(canvas, shot.glow), pad };
           glowCache.set(key, glowed);
         }
         const { canvas, pad } = glowed;
-        ctx.drawImage(canvas, -width / 2 - pad / 2, -height - pad / 2, canvas.width / 2, canvas.height / 2);
+        ctx.scale(1 / scale, 1 / scale);
+        ctx.drawImage(canvas, -canvas.width / 4, (pad - canvas.height) / 2, canvas.width / 2, canvas.height / 2);
       } else
         ctx.drawImage(image, frame * width, 0, width, height, -width / 2, -height, width, height);
       ctx.restore();

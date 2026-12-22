@@ -34,11 +34,38 @@ const STAT_FIELDS = [
   "speed",
   "stand",
   "pzazz",
+  //the live map's character card
+  "attack",
+  "frequency",
+  "range",
+  "armor",
+  "resistance",
+  "crit",
+  "evasion",
+  "lifesteal",
+  "goldm",
+  "luckm",
+  "xpm",
+];
+
+//a monster's stats for its card, sent only where they differ from G.monsters, which the page has
+const MONSTER_STATS = [
+  "attack",
+  "frequency",
+  "range",
+  "armor",
+  "resistance",
+  "evasion",
+  "avoidance",
+  "reflection",
+  "dreturn",
+  "lifesteal",
 ];
 
 //only what the live map draws, sent 20 times a second
-function pack_entity(ent) {
+function pack_entity(ent, def) {
   return {
+    ...(def && pick(ent, MONSTER_STATS.filter((x) => ent[x] !== def[x]))),
     id: ent.id,
     name: ent.name,
     mtype: ent.mtype,
@@ -178,7 +205,7 @@ function register_stat_beat(g_con) {
       .map((chest) => pick(chest, ["id", "x", "y", "chest"]));
     result.entities = Object.values(g_con.entities)
       .filter((ent) => !ent.dead)
-      .map(pack_entity);
+      .map((ent) => pack_entity(ent, g_con.G?.monsters[ent.mtype]));
     result.hits = hits;
     result.actions = actions;
     result.texts = texts;

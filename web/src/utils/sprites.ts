@@ -1,4 +1,6 @@
 import { AL_ORIGIN, DIRECTION } from '@/const/live';
+import { glowPixels, TGlow } from '@/utils/glow';
+import { TWeaponPose, weaponPose } from '@/lib/ecu/themes/cow-retro/helpers/weaponPose';
 
 const images = new Map<string, HTMLImageElement>();
 
@@ -185,8 +187,6 @@ const baseGrade = (def: any) => {
   return (def.grades || [9, 10, 11, 12]).filter((at: number) => at <= 0).length;
 };
 
-export type TGlow = { distance: number; strength: number; color: string };
-
 /** game.js item_upgrade_glow: glows once level + base grade reaches 10, stronger to +13 */
 export const glowOf = (item?: { name: string; level?: number } | null): TGlow | undefined => {
   const def = item && G.items[item.name];
@@ -202,11 +202,7 @@ export const glowOf = (item?: { name: string; level?: number } | null): TGlow | 
   };
 };
 
-/**
- * pixi-filters' GlowFilter (outer glow only) run on a canvas: the shader walks rays
- * 10/distance rad apart, each step weighted (distance - r), and the weighted share of
- * covered pixels times `strength` is the glow's alpha. Pad the source by `distance` first.
- */
+/** A canvas with the glow around what is on it. Pad it by `distance` first. */
 export const applyGlow = (src: HTMLCanvasElement, glow: TGlow) => {
   const { width, height } = src;
   let data: ImageData;
@@ -216,67 +212,53 @@ export const applyGlow = (src: HTMLCanvasElement, glow: TGlow) => {
     // a sheet from another origin taints the canvas: no glow rather than a dead frame loop
     return src;
   }
-  const out = new ImageData(width, height);
-  // pixi-filters 2.6 (the client's): rings 1..distance, unrounded distance, quality 0.1
-  const d = glow.distance;
-  const taps: [number, number, number][] = [];
-  let weight = 0;
-  for (let angle = 0; angle <= Math.PI * 2; angle += 10 / d)
-    for (let r = 1; r <= d; r++) {
-      taps.push([Math.round(Math.cos(angle) * r), Math.round(Math.sin(angle) * r), d - r]);
-      weight += d - r;
-    }
-  const [gr, gg, gb] = [1, 3, 5].map((at) => parseInt(glow.color.slice(at, at + 2), 16));
-  for (let y = 0; y < height; y++)
-    for (let x = 0; x < width; x++) {
-      const at = (y * width + x) * 4;
-      const own = data.data[at + 3] / 255;
-      let covered = 0;
-      if (own < 1)
-        for (const [dx, dy, w] of taps) {
-          const px = x + dx;
-          const py = y + dy;
-          if (px >= 0 && py >= 0 && px < width && py < height)
-            covered += w * data.data[(py * width + px) * 4 + 3];
-        }
-      const glowA = Math.min(1, ((covered / 255) / weight) * glow.strength * (1 - own));
-      const alpha = Math.min(1, own + glowA);
-      if (!alpha) continue;
-      const mix = glowA / alpha;
-      out.data[at] = data.data[at] * (1 - mix) + gr * mix;
-      out.data[at + 1] = data.data[at + 1] * (1 - mix) + gg * mix;
-      out.data[at + 2] = data.data[at + 2] * (1 - mix) + gb * mix;
-      out.data[at + 3] = alpha * 255;
-    }
   const result = document.createElement('canvas');
   result.width = width;
   result.height = height;
-  result.getContext('2d')!.putImageData(out, 0, 0);
+  const pixels = glowPixels(data.data, width, height, glow);
+  result.getContext('2d')!.putImageData(new ImageData(pixels, width, height), 0, 0);
   return result;
+};
+
+/** px of an item's icon in a weaponSprite, without its padding */
+const heldSize = (scale: number) => Math.round(20 * FILTER_RES * scale);
+
+/** Draws a weaponSprite with the bottom centre of its icon at the canvas's origin */
+const drawHeld = (ctx: CanvasRenderingContext2D, sprite: HTMLCanvasElement, scale: number) => {
+  const size = sprite.width / FILTER_RES;
+  const pad = (sprite.width - heldSize(scale)) / 2 / FILTER_RES;
+  ctx.drawImage(sprite, -size / 2, pad - size, size, size);
 };
 
 const weaponCache = new Map<string, HTMLCanvasElement>();
 
 /**
  * The weapon as the client shows it in hand: its upgrade glow, or else the 2px dark outline
- * (OutlineFilter). Rendered once at the client's 2x and cached.
+ * (OutlineFilter). Rendered once at the client's 2x and cached. The filters are as wide around a
+ * weapon drawn smaller, so `scale` belongs in here and not in the canvas it is drawn on.
  * @returns undefined while its imageset loads
  */
-export const weaponSprite = (name: string, level: number | undefined, swinging: boolean) => {
-  const key = `${name}:${level ?? 0}:${swinging}`;
+export const weaponSprite = (
+  name: string,
+  level: number | undefined,
+  swinging: boolean,
+  scale = 1,
+) => {
+  const key = `${name}:${level ?? 0}:${swinging}:${scale}`;
   const cached = weaponCache.get(key);
   if (cached) return cached;
   const icon = weaponIcon(name, swinging);
   if (!isReady(icon.image)) return undefined;
   const glow = glowOf({ name, level });
   const pad = glow ? Math.ceil(glow.distance) + 4 : 4;
-  const size = 20 * FILTER_RES + pad * 2;
+  const iconSize = heldSize(scale);
+  const size = iconSize + pad * 2;
   const paint = (color?: string) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const c = canvas.getContext('2d')!;
     c.imageSmoothingEnabled = false;
-    c.drawImage(icon.image, icon.sx, icon.sy, 20, 20, pad, pad, 20 * FILTER_RES, 20 * FILTER_RES);
+    c.drawImage(icon.image, icon.sx, icon.sy, 20, 20, pad, pad, iconSize, iconSize);
     if (color) (c.globalCompositeOperation = 'source-in'), (c.fillStyle = color), c.fillRect(0, 0, size, size);
     return canvas;
   };
@@ -300,6 +282,8 @@ export type TLook = {
   moving?: boolean;
   /** px the head is off to the side, mid head wiggle */
   headSway?: number;
+  /** weapons held to be seen, by cow-retro's poses, instead of as on the map */
+  isPosed?: boolean;
 };
 
 type TLayer = { zy: number; draw: () => void };
@@ -405,19 +389,60 @@ const weaponLayer = (
   return {
     zy,
     draw: () => {
-      const sprite = weaponSprite(name, level, swinging);
+      const sprite = weaponSprite(name, level, swinging, scale);
       if (!sprite) return;
       ctx.save();
       ctx.translate(x + xx + xDisp, y - 4 + yy);
       ctx.rotate(rotation);
-      ctx.scale((mirror ? -1 : 1) * scale, scale);
-      // the 20px icon sits at the cache's padding, anchored bottom centre
-      const pad = (sprite.width - 20 * FILTER_RES) / 2;
-      const scaled = sprite.width / FILTER_RES;
-      ctx.drawImage(sprite, -10 - pad / FILTER_RES, -20 - pad / FILTER_RES, scaled, scaled);
+      ctx.scale(mirror ? -1 : 1, 1);
+      drawHeld(ctx, sprite, scale);
       ctx.restore();
     },
   };
+};
+
+/** cow-retro's poses for what is in both hands; the main hand decides which way the body faces */
+export const weaponPoses = (slots: TLook['slots']) => {
+  const defOf = (slot: string) => G.items[slots?.[slot]?.name ?? ''];
+  const isDual = defOf('offhand')?.type === 'weapon';
+  const poseOf = (slot: string, isMainhand: boolean) => {
+    const def = defOf(slot);
+    const isBurning = !!def?.skin_r;
+    return weaponPose({
+      name: slots?.[slot]?.name,
+      wtype: def?.wtype,
+      isBurning,
+      isMainhand,
+      isDual,
+    });
+  };
+  return { mainhand: poseOf('mainhand', true), offhand: poseOf('offhand', false) };
+};
+
+/** shortcut: held still, cow-retro's magic blade also swings and its broom bobs */
+const posedLayer = (
+  ctx: CanvasRenderingContext2D,
+  name: string,
+  level: number | undefined,
+  main: boolean,
+  pose: TWeaponPose,
+  x: number,
+  y: number,
+): TLayer => {
+  const scale = G.items[name].cx?.scale || 1;
+  const side = main ? 1 : -1;
+  const draw = () => {
+    const sprite = weaponSprite(name, level, true, scale);
+    if (!sprite) return;
+    ctx.save();
+    ctx.translate(x + side * pose.x, y - pose.y);
+    ctx.scale(side, 1);
+    ctx.rotate((pose.turn * Math.PI) / 180);
+    ctx.scale(pose.isMirrored ? -1 : 1, 1);
+    drawHeld(ctx, sprite, scale);
+    ctx.restore();
+  };
+  return { zy: (pose.isBehind ? -1 : 1) * (1000 + side), draw };
 };
 
 /**
@@ -551,6 +576,7 @@ export const drawCharacter = (
     add(cid);
   }
 
+  const poses = look.isPosed ? weaponPoses(slots) : undefined;
   for (const [slot, main] of [
     ['mainhand', true],
     ['offhand', false],
@@ -561,7 +587,8 @@ export const drawCharacter = (
     if (!def || !G.positions[def.skin_c || def.skin]) continue;
     // the offhand only shows weapons, the mainhand tools too
     if (!(main ? WEAPON_TYPES : ['weapon']).includes(def.type)) continue;
-    layers.push(weaponLayer(ctx, name, item?.level, main, i, j, swing, x, y, xDisp));
+    if (poses) layers.push(posedLayer(ctx, name, item?.level, main, poses[slot], x, y));
+    else layers.push(weaponLayer(ctx, name, item?.level, main, i, j, swing, x, y, xDisp));
   }
 
   // stable sort keeps insertion order among equal layers, like the client's
@@ -628,6 +655,18 @@ export const skillIcon = (skin: string, outline: string) => {
   target.drawImage(art, 1 - left, 1 - top);
   skillIcons.set(skin, out);
   return out;
+};
+
+const effectIcons = new Map<string, string>();
+
+/** skillIcon as an image URL; undefined while its imageset loads */
+export const effectIconUrl = (skin: string) => {
+  // the outline of the combat text's icons, as both share skillIcon's cache
+  if (!effectIcons.has(skin)) {
+    const url = skillIcon(skin, '#16110d')?.toDataURL();
+    if (url) effectIcons.set(skin, url);
+  }
+  return effectIcons.get(skin);
 };
 
 /** A merchant's stand, its bottom centre at (x, y); G.positions cuts these from a tileset by px */

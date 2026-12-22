@@ -1,4 +1,6 @@
 // stand-in for enhance-comm-ui src/host/al.ts: only what the combat text reads, from the live map's fake client
+import type { EntityLike } from './globals';
+
 type TEntityLike = { id?: unknown; dead?: boolean; [key: string]: unknown };
 
 export function getG(): typeof G {
@@ -18,4 +20,9 @@ export function findEntityById(id: string | number | null | undefined): TEntityL
     deadMatch = ent;
   }
   return deadMatch;
+}
+
+/** The page watches several characters, so none is "you" */
+export function getCharacter(): EntityLike | undefined {
+  return undefined;
 }

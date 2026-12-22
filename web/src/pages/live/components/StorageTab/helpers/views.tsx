@@ -197,8 +197,9 @@ export const PingsView: React.FC<{ value: Record<string, { samples?: number[]; a
           <button
             key={name}
             type="button"
+            aria-pressed={name === realm}
             onClick={() => setPicked(name)}
-            className={`px-1.5 ${
+            className={`ui-button px-1.5 ${
               name === realm ? 'bg-hud-accent text-hud-ink' : 'bg-white/10 text-neutral-300 hover:text-white'
             }`}
           >

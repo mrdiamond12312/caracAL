@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useRef } from 'react';
 
+import { CardLines, HoverCard } from '@/components/HoverCard';
 import { EQUIPMENT_LAYOUT } from '@/const/live';
+import { TPoint, useHover } from '@/hooks/useHover';
 import { itemGrade, itemLines, itemTitle, levelColor, levelLabel } from '@/utils/itemInfo';
 import { iconStyle, itemIconStyle } from '@/utils/sprites';
 
@@ -46,32 +47,15 @@ const quantityColor = (def: any) =>
   def?.gives?.[0]?.[0] === 'hp' ? '#F37A87' : def?.gives?.[0]?.[0] === 'mp' ? '#66B3F6' : 'white';
 
 /** render_item's card: name, stats in the client's colours, explanation */
-const ItemCard: React.FC<{ item: NonNullable<API.TItem>; at: { x: number; y: number } }> = ({
-  item,
-  at,
-}) => {
+const ItemCard: React.FC<{ item: NonNullable<API.TItem>; at: TPoint }> = ({ item, at }) => {
   const def = G.items[item.name];
-  // flips to the cursor's left near the right edge, where the panels are
-  const left = at.x > innerWidth / 2;
-  return createPortal(
-    <div
-      className="fixed z-50 max-w-[260px] px-4 py-3 bg-black border-4 border-neutral-500 font-title text-body leading-6 pointer-events-none"
-      style={{
-        top: Math.min(at.y + 12, innerHeight - 40),
-        ...(left ? { right: innerWidth - at.x + 12 } : { left: at.x + 12 }),
-      }}
-    >
-      <div className="inline-block mb-1 border-b-2 border-dashed border-neutral-500 text-[#E4E4E4]">
-        {itemTitle(item)}
-      </div>
-      {itemLines(item).map(({ label, value, color }) => (
-        <div key={label}>
-          <span style={{ color }}>{label}</span>: {value}
-        </div>
-      ))}
-      {def?.explanation && <div className="mt-1 text-caption text-neutral-400">{def.explanation}</div>}
-    </div>,
-    document.body,
+  return (
+    <HoverCard at={at} title={itemTitle(item)}>
+      <CardLines lines={itemLines(item)} />
+      {def?.explanation && (
+        <div className="mt-1 text-caption text-neutral-400">{def.explanation}</div>
+      )}
+    </HoverCard>
   );
 };
 
@@ -84,23 +68,29 @@ export const ItemCell: React.FC<TItemCellProps> = ({
   isDimmed,
   isMatch,
 }) => {
-  const [hoverAt, setHoverAt] = useState<{ x: number; y: number }>();
+  const [hoverAt, hoverHandlers] = useHover();
   const iconSize = isCompact ? 20 : 40;
   const badge = isCompact ? 'text-[8px] leading-none' : 'text-sm leading-none';
   const def = item && G.items[item.name];
   const level = item?.level ?? 0;
   const pompous = !!item && isPompous(item);
+  // another item or level in the slot, not another quantity
+  const content = item && `${item.name}:${level}`;
+  const swaps = useRef({ content, count: 0 });
+  if (swaps.current.content !== content)
+    swaps.current = { content, count: swaps.current.count + 1 };
   return (
     <div
-      onMouseMove={item ? (event) => setHoverAt({ x: event.clientX, y: event.clientY }) : undefined}
-      onMouseLeave={() => setHoverAt(undefined)}
+      // a new element starts the animation over
+      key={swaps.current.count}
+      {...(item && hoverHandlers)}
       className={`pointer-events-auto relative flex items-center justify-center bg-black ${
         isCompact
           ? 'w-[24px] h-[24px] border'
           : `${isFluid ? 'w-full aspect-square' : 'w-12 h-12'} border-2`
       } ${pompous ? 'border-[#C5C5C5]' : 'border-neutral-600'} ${isDimmed ? 'opacity-20' : ''} ${
         isMatch ? 'outline outline-2 outline-hud-accent z-10' : ''
-      }`}
+      } ${item || shade ? '' : 'ui-empty-slot'} ${swaps.current.count ? 'item-swap' : ''}`}
       style={level > 7 ? { boxShadow: LEVEL_GLOW[Math.min(level, 10)] } : undefined}
     >
       {item ? (
@@ -143,13 +133,7 @@ export const ItemGrid: React.FC<TItemGridProps> = ({ items, isMatch }) => (
     {items.map((item, index) => {
       const match = isMatch && (item ? isMatch(item) : false);
       return (
-        <ItemCell
-          key={index}
-          item={item}
-          isFluid
-          isMatch={match}
-          isDimmed={!!isMatch && !match}
-        />
+        <ItemCell key={index} item={item} isFluid isMatch={match} isDimmed={!!isMatch && !match} />
       );
     })}
   </div>

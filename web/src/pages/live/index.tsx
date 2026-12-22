@@ -1,22 +1,26 @@
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 import { VIEW } from '@/const/live';
-import { THEMES, TTheme } from '@/const/theme';
 import { useLiveFeed } from '@/hooks/useLiveFeed';
 import { usePing } from '@/hooks/usePing';
 import { useRollingDps } from '@/hooks/useRollingDps';
 import { useStorage } from '@/hooks/useStorage';
+import { useSavedFlag } from '@/hooks/useSavedFlag';
 import { useTheme } from '@/hooks/useTheme';
+import { ThemeContext } from '@/themes';
 
-import { CharacterHud, PendingHud } from './components/CharacterHud';
+import { BossBars } from './components/BossBars';
 import { InfoPanel } from './components/InfoPanel';
 import { StatsPanel } from './components/StatsPanel';
 import { LogFeed } from './components/LogFeed';
 import { LogModal } from './components/LogModal';
 import { MapCanvas } from './components/MapCanvas';
 import { NearbyList } from './components/NearbyList';
+import { PartyGroup } from './components/PartyGroup';
+import { SettingsMenu } from './components/SettingsMenu';
 import { parse } from './components/StorageTab/helpers/format';
+import { useComings } from './hooks/useComings';
 import { useFocus } from './hooks/useFocus';
 
 const SIDEBAR_KEY = 'live.sidebarOpen';
@@ -29,14 +33,33 @@ const realmOf = (storage: API.TStorage, name: string): string | undefined => {
   return saved && Date.now() - saved.at < REALM_STALE_MS ? saved.realm : undefined;
 };
 
+type TToggleProps = { label: string; title: string; isOn: boolean; toggleHandler: () => void };
+
+const Toggle: React.FC<TToggleProps> = ({ label, title, isOn, toggleHandler }) => (
+  <button
+    type="button"
+    aria-pressed={isOn}
+    title={title}
+    onClick={toggleHandler}
+    className={`ui-button shrink-0 px-2 small-caps ${
+      isOn ? 'bg-hud-accent text-hud-ink' : 'text-neutral-300 hover:text-white'
+    }`}
+  >
+    {label}
+  </button>
+);
+
 const LivePage: React.FC = () => {
   const { feed, feedRef, isConnected } = useLiveFeed();
   const storage = useStorage();
   const ping = usePing();
   const rollingDps = useRollingDps(feed.hits);
-  const { theme, themeHandler } = useTheme();
+  const themeSettings = useTheme();
+  const lowPerformance = useSavedFlag('caracal-live-low-performance', 'data-low-performance');
+  const smallCaps = useSavedFlag('caracal-live-small-caps', 'data-small-caps', true);
+  const freeCamera = useSavedFlag('caracal-live-free-camera');
   const names = Object.keys(feed.beats).sort();
-  const { focus, pinned, selectHandler } = useFocus(names);
+  const { focus, pinned, selectHandler } = useFocus(names, freeCamera.isOn);
   // every character caracAL runs, grouped by party leader; no party (or not in yet) comes last
   const rosterNames = [...new Set([...feed.roster.map((entry) => entry.name), ...names])];
   const parties = new Map<string, string[]>();
@@ -52,6 +75,10 @@ const LivePage: React.FC = () => {
       return [party, members] as const;
     });
   const beat = focus ? feed.beats[focus] : undefined;
+  // before the first feed the page says it is connecting
+  const isOffline = !isConnected && rosterNames.length > 0;
+  const comings = useComings(feed.beats, isOffline || !rosterNames.length);
+  const bossBarsRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState(VIEW.map);
   const [isLogOpen, setIsLogOpen] = useState(false);
   // the right sidebar starts folded on narrow screens unless the user chose otherwise
@@ -64,109 +91,104 @@ const LivePage: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 overflow-hidden select-none font-sans">
-      <MapCanvas feedRef={feedRef} focus={focus} />
-
-      <div className="absolute top-3 bottom-14 left-3 flex flex-col gap-2 pointer-events-none">
-        {groups.map(([party, members]) => (
-          <div key={party || '-'} className="shrink-0 flex flex-col gap-2">
-            <div className="pl-2 font-title small-caps text-sm text-hud-accent [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
-              {party ? `Party · ${party}` : 'No party'}
-            </div>
-            {members.map((name) =>
-              feed.beats[name] ? (
-                <CharacterHud
-                  key={name}
-                  name={name}
-                  beat={feed.beats[name]}
-                  realm={realmOf(storage, name)}
-                  isFocused={name === focus}
-                  isPinned={name === pinned}
-                  showGear={view === VIEW.gear}
-                  onSelect={selectHandler}
-                />
-              ) : (
-                <PendingHud
-                  key={name}
-                  name={name}
-                  connected={!!feed.roster.find((entry) => entry.name === name)?.connected}
-                />
-              ),
-            )}
-          </div>
-        ))}
-        {beat && <NearbyList me={beat} ownNames={names} />}
-        {!rosterNames.length && (
-          <div className="italic text-neutral-400">
-            {isConnected ? 'waiting for characters…' : 'connecting to caracAL…'}
-          </div>
-        )}
-      </div>
-
-      {/* slides off the right edge; kept mounted so tabs and graphs keep their state */}
+    <ThemeContext.Provider value={themeSettings.theme}>
       <div
-        className={`absolute top-3 right-3 bottom-3 w-[440px] max-w-[calc(100vw-56px)] flex flex-col gap-2 pointer-events-none transition-transform duration-300 ${
-          isSidebarOpen ? '' : 'translate-x-[calc(100%+12px)]'
-        }`}
+        data-offline={isOffline || undefined}
+        className="fixed inset-0 overflow-hidden select-none font-sans"
       >
-        <button
-          type="button"
-          onClick={sidebarHandler}
-          title={isSidebarOpen ? 'Hide the side panels' : 'Show the side panels'}
-          aria-label={isSidebarOpen ? 'Hide the side panels' : 'Show the side panels'}
-          className="pointer-events-auto absolute top-1/2 -left-7 -translate-y-1/2 flex items-center justify-center w-7 h-14 bg-hud-panel/80 text-hud-accent hover:bg-hud-accent hover:text-hud-ink"
-        >
-          {isSidebarOpen ? <CaretRight weight="bold" /> : <CaretLeft weight="bold" />}
-        </button>
-        <LogFeed
-          name={focus}
-          lines={(focus && feed.logs[focus]) || []}
-          onZoom={() => setIsLogOpen(true)}
+        <MapCanvas
+          feedRef={feedRef}
+          focus={focus}
+          isFreeCamera={freeCamera.isOn}
+          bossBarsRef={bossBarsRef}
         />
-        <InfoPanel beat={beat} storage={storage} />
-        <StatsPanel beats={feed.beats} rollingDps={rollingDps} />
-      </div>
+        <BossBars
+          ref={bossBarsRef}
+          entities={beat?.entities ?? []}
+          own={Object.entries(feed.beats)
+            .filter(([, { in: instance }]) => instance === beat?.in)
+            .map(([name, { ctype }]) => ({ name, ctype }))}
+        />
 
-      <div className="absolute bottom-3 left-3 flex items-center gap-3 px-2 py-1 bg-hud-panel/80 font-title text-base small-caps text-neutral-300">
-        <div className="flex">
-          {Object.values(VIEW).map((name) => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => setView(name)}
-              className={`px-2 small-caps ${
-                view === name ? 'bg-hud-accent text-hud-ink' : 'text-neutral-300 hover:text-white'
-              }`}
-            >
-              {name}
-            </button>
+        <div className="absolute top-3 bottom-14 left-3 flex flex-col gap-2 pointer-events-none">
+          {groups.map(([party, members]) => (
+            <PartyGroup
+              key={party || '-'}
+              party={party}
+              members={members}
+              beats={feed.beats}
+              isOffline={isOffline}
+              comings={comings}
+              connectedNames={feed.roster
+                .filter((entry) => entry.connected)
+                .map((entry) => entry.name)}
+              focus={focus}
+              pinned={pinned}
+              showGear={view === VIEW.gear}
+              realmOf={(name) => realmOf(storage, name)}
+              onSelect={selectHandler}
+            />
           ))}
+          {beat && <NearbyList key={`${focus}:${beat.in}`} me={beat} beats={feed.beats} />}
+          {!rosterNames.length && (
+            <div className="italic text-neutral-400">
+              {isConnected ? 'waiting for characters…' : 'connecting to caracAL…'}
+            </div>
+          )}
         </div>
-        <select
-          value={theme}
-          onChange={(event) => themeHandler(event.target.value as TTheme)}
-          className="bg-hud-panel/80 text-hud-accent small-caps outline-none"
+
+        {/* slides off the right edge; kept mounted so tabs and graphs keep their state */}
+        <div
+          className={`absolute top-3 right-3 bottom-3 w-[440px] max-w-[calc(100vw-56px)] flex flex-col gap-2 pointer-events-none transition-transform duration-300 ${
+            isSidebarOpen ? '' : 'translate-x-[calc(100%+12px)]'
+          }`}
         >
-          {THEMES.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <span title="browser → dashboard round trip" className="text-neutral-400">
-          {ping === undefined ? 'offline' : `${ping}ms`}
-        </span>
-        {beat && (
-          <span>
-            {G.maps[beat.map]?.name ?? beat.map} · {Math.round(beat.x)}, {Math.round(beat.y)}
-            {beat.current_status && (
-              <span className="text-neutral-500"> · {beat.current_status}</span>
-            )}
+          <button
+            type="button"
+            onClick={sidebarHandler}
+            title={isSidebarOpen ? 'Hide the side panels' : 'Show the side panels'}
+            aria-label={isSidebarOpen ? 'Hide the side panels' : 'Show the side panels'}
+            className="ui-handle pointer-events-auto absolute top-1/2 -left-7 -translate-y-1/2 flex items-center justify-center w-7 h-14 bg-hud-panel/80 text-hud-accent hover:bg-hud-accent hover:text-hud-ink"
+          >
+            {isSidebarOpen ? <CaretRight weight="bold" /> : <CaretLeft weight="bold" />}
+          </button>
+          <LogFeed
+            name={focus}
+            lines={(focus && feed.logs[focus]) || []}
+            onZoom={() => setIsLogOpen(true)}
+          />
+          <InfoPanel name={focus} beat={beat} storage={storage} />
+          <StatsPanel beats={feed.beats} rollingDps={rollingDps} />
+        </div>
+
+        <div className="ui-bar absolute bottom-3 left-3 flex items-center gap-3 px-2 py-1 bg-hud-panel/80 font-title text-base small-caps text-neutral-300">
+          <Toggle
+            label="Free cam"
+            title="Drag the map to look around instead of following the selected character; click a character to jump to it"
+            {...freeCamera}
+          />
+          <SettingsMenu
+            view={view}
+            viewHandler={setView}
+            smallCaps={smallCaps}
+            lowPerformance={lowPerformance}
+            {...themeSettings}
+          />
+          <span title="browser → dashboard round trip" className="text-neutral-400">
+            {ping === undefined ? 'offline' : `${ping}ms`}
           </span>
-        )}
+          {beat && (
+            <span>
+              {G.maps[beat.map]?.name ?? beat.map} · {Math.round(beat.x)}, {Math.round(beat.y)}
+              {beat.current_status && (
+                <span className="text-neutral-500"> · {beat.current_status}</span>
+              )}
+            </span>
+          )}
+        </div>
+        {isLogOpen && <LogModal onClose={() => setIsLogOpen(false)} />}
       </div>
-      {isLogOpen && <LogModal onClose={() => setIsLogOpen(false)} />}
-    </div>
+    </ThemeContext.Provider>
   );
 };
 

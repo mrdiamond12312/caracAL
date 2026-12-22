@@ -49,3 +49,7 @@ export enum VIEW {
   map = 'Map',
   gear = 'Gear',
 }
+
+/** ECU's boss rule: cooperative monsters, and the crypt's bosses, which are not */
+export const isBoss = (mtype?: string) =>
+  !!mtype && (!!G.monsters[mtype]?.cooperative || /^a[1-8]$/.test(mtype));

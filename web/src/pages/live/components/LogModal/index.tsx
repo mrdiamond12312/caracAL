@@ -48,29 +48,37 @@ export const LogModal: React.FC<TLogModalProps> = ({ onClose }) => {
       onClick={onClose}
     >
       <div
-        className="flex flex-col w-[min(1100px,90vw)] h-[80vh] bg-hud-panel/95 border-r-4 border-hud-accent font-title"
+        data-mark="Log"
+        className="ui-panel flex flex-col w-[min(1100px,90vw)] h-[80vh] bg-hud-panel/95 border-r-4 border-hud-accent font-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10">
-          <span className="small-caps text-lg text-hud-accent">caracAL log</span>
-          <div className="flex flex-wrap gap-1 ml-4">
-            {[undefined, ...names].map((name) => (
-              <button
-                key={name ?? 'all'}
-                type="button"
-                onClick={() => setWho(name)}
-                className={`px-2 small-caps ${
-                  who === name ? 'bg-hud-accent text-hud-ink' : 'text-neutral-300 hover:text-white'
-                }`}
-              >
-                {name ?? 'All'}
-              </button>
-            ))}
+        <div className="ui-head flex flex-wrap items-center gap-2 px-3 py-2 border-b border-white/10">
+          <span className="ui-title small-caps text-lg text-hud-accent">caracAL log</span>
+          {/* a line of its own: with a few characters it has no room beside the title */}
+          <div className="order-last w-full">
+            <div className="ui-tabs flex w-max max-w-full overflow-x-auto">
+              {[undefined, ...names].map((name) => (
+                <button
+                  key={name ?? 'all'}
+                  type="button"
+                  aria-pressed={who === name}
+                  onClick={() => setWho(name)}
+                  className={`ui-button shrink-0 px-2 small-caps ${
+                    who === name
+                      ? 'bg-hud-accent text-hud-ink'
+                      : 'text-neutral-300 hover:text-white'
+                  }`}
+                >
+                  {name ?? 'All'}
+                </button>
+              ))}
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto text-neutral-300 hover:text-white"
+            aria-label="Close"
+            className="ui-button is-close ml-auto text-neutral-300 hover:text-white"
           >
             <X size={20} weight="bold" />
           </button>

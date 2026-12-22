@@ -4,6 +4,8 @@ The live map replaced bwi. It is a React page, served by caracAL on `web_app.por
 
 State on 2026-12-15: everything below is built and checked in Chrome against live data, except where **Unverified** says otherwise. Nothing is committed (branch `feat/alpathfinder`).
 
+Themes (`slant`, `zzz`) and colour profiles: see `HANDOVER-THEME.md`.
+
 ## Run it
 
 ```
@@ -38,12 +40,16 @@ Changes in `monitoring_util.js` or the coordinator need a caracAL restart. Page 
 | Entities, nameplates in class colours, anchors | `MapCanvas/helpers/drawEntities.ts` |
 | Projectiles from socket `action` | `MapCanvas/helpers/projectiles.ts` |
 | Combat text | `MapCanvas/helpers/ecuCombatText.ts` (stand-in AL client) + `lib/ecu/` |
-| HUD cards (ZZZ/Deadlock style) | `CharacterHud`, `components/StaggerBar` |
+| HUD cards (ZZZ/Deadlock style). Their bar and ring animations cost the most frame rate, but moving them only when React renders (4 times a second) looked laggy to the user; `will-change` keeps each card's redraw to itself, and Low perf in the settings menu (`hooks/useSavedFlag.ts`, as are Small caps and Free cam) turns that motion off | `CharacterHud`, `PartyGroup`, `themes/slant/StaggerBar`, `themes/zzz/UnitPlate` |
 | Nearby players and monsters | `NearbyList` |
-| Character tab (doll, client 4×4 equipment, inventory), Bank, Storage | `InfoPanel`, `ItemGrid`, `StorageTab` |
+| Boss bars over their heads and our own name tags: one HTML layer that `MapCanvas` moves every frame and stacks by map y, combat text starts above the bars; `isBoss` in `const/live.ts` | `BossBars` |
+| Buffs and debuffs, Cow Retro's look (`.fx-icon` in `global.css`) | `components/EffectsRow` |
+| Class and boss art (`public/emblems/`: `<class>.webp` whole, `<class>-small.webp` behind names; both fade out by their own alpha) | `components/Emblem`, `UnitCard`, `InfoPanel` |
+| Hover cards: units, effects, items (innermost `useHover` wins) | `UnitCard`, `components/HoverCard`, `hooks/useHover.ts`, `utils/unitInfo.ts` |
+| Character tab (doll posed by cow-retro's `weaponPose.ts`, client 4×4 equipment, inventory), Bank, Storage | `InfoPanel`, `ItemGrid`, `StorageTab` |
 | Log feed and modal (LogPrinter format) | `LogFeed`, `LogModal`, `components/LogLine` |
 | Graphs | `StatsPanel`, `hooks/useHistory.ts`, `hooks/useRollingDps.ts` |
-| Themes (CSS variables) and the type scale | `global.css`, `const/theme.ts`, `tailwind.config.js` |
+| Themes (CSS variables) and the type scale | `themes/`, `global.css`, `const/theme.ts`, `tailwind.config.js` |
 
 ## Combat text: how it works
 
@@ -63,6 +69,12 @@ The adapter decides where texts go and how they look, so crowded fights stay rea
 To update from enhance-comm-ui:
 1. Copy the files again and keep the one-line header (plus the `// @ts-nocheck` on `combatText.ts`, needed because this project's TypeScript is stricter).
 2. Add a stand-in only if a new import pulls in something heavy.
+
+## Buffs and debuffs
+
+`lib/ecu/ui/` and `lib/ecu/lib/{format,serverClock}.ts` are unchanged copies of enhance-comm-ui@cf8c960: which conditions show, their tooltip lines, the ring and the exit delay. Stand-ins: `host/globals.ts`, `host/react.ts`, `lib/controlState.ts`, `themes/index.ts`. ECU's `EffectIcon` itself needs the game client's DOM, so `components/EffectsRow` draws it anew. `penalty_cd` is left out: it comes and goes with every hit.
+
+The cards' attack, armor, gold, luck and so on come from the beat (`STAT_FIELDS`, `MONSTER_STATS` in `monitoring_util.js`) and need a caracAL restart; a field the feed lacks is left out of the card. Check: `node standalones/test_stat_beat.js`.
 
 ## User preferences learned (follow these)
 

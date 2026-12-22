@@ -70,7 +70,7 @@ export const StaggerBar: React.FC<TStaggerBarProps> = ({
 
   return (
     <div
-      className={`relative ${className}`}
+      className={`stagger-bar relative ${className}`}
       style={isOutlined ? { filter: 'drop-shadow(0 0 3px #f6ff00)' } : undefined}
     >
       {/* clip-path drops CSS borders, so the border is the same shape drawn behind */}

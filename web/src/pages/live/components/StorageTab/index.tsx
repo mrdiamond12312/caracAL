@@ -157,7 +157,7 @@ const VIEWS: Record<string, React.FC<{ value: any }>> = {
 const Card: React.FC<TCardProps> = ({ store, storeKey, value }) => {
   const View = VIEWS[bareKey(storeKey)];
   return (
-    <details open className="flex flex-col group/card">
+    <details open className="ui-card flex flex-col group/card">
       {/* the title narrows upward, the content downward: two trapezoids meeting full width */}
       <summary
         className="cursor-pointer list-none flex items-baseline justify-between px-5 pt-1 bg-hud-accent/15 hover:bg-hud-accent/25"

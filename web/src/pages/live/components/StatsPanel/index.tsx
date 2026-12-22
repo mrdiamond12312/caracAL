@@ -116,14 +116,18 @@ export const StatsPanel: React.FC<TStatsPanelProps> = ({ beats, rollingDps }) =>
   const grid = <CartesianGrid stroke="rgb(255 255 255 / 0.08)" vertical={false} />;
 
   return (
-    <div className="pointer-events-auto flex flex-col h-[300px] shrink-0 bg-hud-panel/80 backdrop-blur-sm border-r-4 border-hud-accent font-title">
-      <div className="flex">
+    <div
+      data-mark={chart}
+      className="ui-panel pointer-events-auto flex flex-col h-[300px] shrink-0 bg-hud-panel/80 backdrop-blur-sm border-r-4 border-hud-accent font-title"
+    >
+      <div className="ui-tabs flex">
         {Object.values(CHART).map((name) => (
           <button
             key={name}
             type="button"
+            aria-pressed={chart === name}
             onClick={() => setChart(name)}
-            className={`flex-1 py-1 small-caps text-body ${
+            className={`ui-button flex-1 py-1 small-caps text-body ${
               chart === name ? 'bg-hud-accent text-hud-ink' : 'text-neutral-300 hover:text-white'
             }`}
           >
@@ -131,7 +135,7 @@ export const StatsPanel: React.FC<TStatsPanelProps> = ({ beats, rollingDps }) =>
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-2 px-2 pt-1.5">
+      <div className="ui-toolbar flex items-center gap-2 px-2 pt-1.5">
         {chart === CHART.gold && (
           <Legend
             items={[
@@ -166,8 +170,9 @@ export const StatsPanel: React.FC<TStatsPanelProps> = ({ beats, rollingDps }) =>
             <button
               key={label}
               type="button"
+              aria-pressed={rangeMs === ms}
               onClick={() => setRangeMs(ms)}
-              className={`px-1.5 text-caption ${
+              className={`ui-button px-1.5 text-caption ${
                 rangeMs === ms ? 'text-hud-accent' : 'text-neutral-400 hover:text-white'
               }`}
             >

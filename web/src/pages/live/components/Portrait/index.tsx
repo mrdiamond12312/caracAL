@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 
 import { DIRECTION } from '@/const/live';
-import { drawCharacter, drawSprite, spriteHeight } from '@/utils/sprites';
+import { drawCharacter, drawSprite, spriteHeight, weaponPoses } from '@/utils/sprites';
 
 export type TPortraitProps = {
   skin: string;
@@ -100,13 +100,13 @@ export type TCharacterDollProps = {
 };
 
 // world px around the feet: room for tall hats and weapons held out
-const DOLL_W = 48;
-const DOLL_H = 64;
+const DOLL_W = 72;
+const DOLL_H = 72;
 const DOLL_FEET = 58;
 // drawn at the client's 2x, so weapon glows keep their detail
 const DOLL_RES = 2;
 
-/** The whole character in its gear, facing the viewer, like a paper doll beside the equipment */
+/** The whole character in its gear, posed so its weapons show, like a paper doll beside the equipment */
 export const CharacterDoll: React.FC<TCharacterDollProps> = ({ beat, className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const latest = useRef(beat);
@@ -122,7 +122,9 @@ export const CharacterDoll: React.FC<TCharacterDollProps> = ({ beat, className =
       ctx.clearRect(0, 0, DOLL_W * DOLL_RES, DOLL_H * DOLL_RES);
       ctx.imageSmoothingEnabled = false;
       ctx.setTransform(DOLL_RES, 0, 0, DOLL_RES, 0, 0);
-      drawCharacter(ctx, { skin, cx, slots }, 1, DIRECTION.down, DOLL_W / 2, DOLL_FEET);
+      const { isSideways } = weaponPoses(slots).mainhand;
+      const direction = isSideways ? DIRECTION.right : DIRECTION.down;
+      drawCharacter(ctx, { skin, cx, slots, isPosed: true }, 1, direction, DOLL_W / 2, DOLL_FEET);
     };
     paint();
     const timer = setInterval(paint, 250);

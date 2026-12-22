@@ -14,6 +14,8 @@ const EMPTY_FEED: API.TLiveFeed = {
 const KEEP_EVENTS_MS = 1500;
 // the panels and graphs re-render this often, the map reads the ref every frame instead
 const RENDER_MS = 250;
+// caracAL sends many times a second, characters or not: this much silence is a lost feed
+const SILENCE_MS = 4000;
 
 const EVENT_KEYS = ['hits', 'actions', 'texts', 'fx'] as const;
 
@@ -29,7 +31,10 @@ export const useLiveFeed = () => {
     // EventSource reconnects by itself when caracAL restarts; a hidden tab closes it to save
     // bandwidth, and the first message after reopening carries the full state again
     let source: EventSource | undefined;
+    let heardAt = 0;
     const onMessage = (event: MessageEvent) => {
+      heardAt = Date.now();
+      setIsConnected(true);
       const msg = JSON.parse(event.data) as Partial<API.TLiveFeed>;
       const prev = feedRef.current;
       const next: API.TLiveFeed = {
@@ -51,8 +56,8 @@ export const useLiveFeed = () => {
       feedRef.current = next;
     };
     const open = () => {
+      heardAt = Date.now();
       source = new EventSource('/live');
-      source.onopen = () => setIsConnected(true);
       source.onerror = () => setIsConnected(false);
       source.onmessage = onMessage;
     };
@@ -62,8 +67,16 @@ export const useLiveFeed = () => {
     };
     if (!document.hidden) open();
     document.addEventListener('visibilitychange', onVisibility);
+    // no error comes when the network drops or a proxy holds the line, nor a retry after an error page
+    const watch = setInterval(() => {
+      if (!source || Date.now() - heardAt < SILENCE_MS) return;
+      setIsConnected(false);
+      source.close();
+      open();
+    }, 1000);
     const render = setInterval(() => setFeed(feedRef.current), RENDER_MS);
     return () => {
+      clearInterval(watch);
       source?.close();
       document.removeEventListener('visibilitychange', onVisibility);
       clearInterval(render);

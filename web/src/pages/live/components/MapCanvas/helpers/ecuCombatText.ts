@@ -13,7 +13,16 @@ import { createTextLayout, keepClear, type TBox, type TLabel } from './textLayou
  */
 
 /** where an entity stands, where its sprite tops out, and its drawn size */
-export type TAnchor = { x: number; y: number; top: number; w: number; h: number; isCharacter?: boolean };
+export type TAnchor = {
+  x: number;
+  y: number;
+  top: number;
+  w: number;
+  h: number;
+  isCharacter?: boolean;
+  /** a boss's bars standing on `top`, which texts start above */
+  overhead?: { w: number; h: number };
+};
 
 type TStyle = {
   fontFamily?: string;
@@ -207,6 +216,7 @@ type TEntityNode = Node & {
   texts: Node[];
   _destroyed?: boolean;
   dead?: boolean;
+  overhead?: TAnchor['overhead'];
 };
 
 type THandler = (data: unknown) => void;
@@ -427,8 +437,9 @@ export const createEcuCombatText = () => {
         y: entity.y,
         real_x: entity.x,
         real_y: entity.y,
-        aheight: entity.anchor.y - entity.anchor.top,
-        height: entity.anchor.y - entity.anchor.top,
+        aheight: entity.anchor.y - entity.anchor.top + (entity.anchor.overhead?.h ?? 0),
+        height: entity.anchor.y - entity.anchor.top + (entity.anchor.overhead?.h ?? 0),
+        overhead: entity.anchor.overhead,
         hp: entity.hp,
         max_hp: entity.max_hp,
         s: entity.s ?? {},
@@ -494,18 +505,7 @@ export const createEcuCombatText = () => {
     if (entity) (client.d_text as (message: string, target: unknown, args?: unknown) => void)(message, entity, args);
   };
 
-  /** swaps a debuff row's emoji for game icons; the module writes one emoji per debuff, in order */
-  const dressDebuffs = (row: Node, owner: TEntityNode) => {
-    const s = (owner.s ?? {}) as Record<string, unknown>;
-    const keys = Object.keys(s).filter((key) => key !== 'burned' && s[key] && isConditionDebuff(key));
-    const emoji = [...new Intl.Segmenter().segment(row.text ?? '')].map(({ segment }) => segment);
-    // the module is a frame behind a change
-    if (keys.length !== emoji.length) return;
-    row.skins = keys.flatMap((key) => debuffSkin(key) ?? []);
-    row.plainText = emoji.filter((_, i) => !debuffSkin(keys[i])).join('');
-  };
-
-  /** the same for its callout: "👁️ CURSED" */
+  /** swaps the emoji of a debuff's callout, "👁️ CURSED", for its game icon */
   const dressCallout = (node: Node) => {
     const name = node.text?.split(' ').slice(1).join(' ');
     // by name, since the debuff itself can be over already
@@ -516,13 +516,12 @@ export const createEcuCombatText = () => {
     if (skin) (node.skins = [skin]), (node.plainText = name);
   };
 
-  /** burn totals and debuff icons under the feet; where mobs stack, the biggest burn shows */
+  /** burn totals under the feet, not the module's debuff icons, as the user wants; where mobs stack, the biggest burn shows */
   const footLabels = () => {
     const labels: (TBox & { node: Node; owner: Node; burn: number })[] = [];
     for (const owner of nodes.values())
       for (const node of owner.children) {
-        if (!node.visible) continue;
-        if (!/\d/.test(node.text ?? '')) dressDebuffs(node, owner);
+        if (!node.visible || !/\d/.test(node.text ?? '')) continue;
         const total = node.getLocalBounds();
         // the "tick / intensity" line hangs under the total
         const detail = node.children.find((child) => child.text?.includes(' / '));
@@ -541,6 +540,7 @@ export const createEcuCombatText = () => {
     measure.font = fontOf({ fontSize: 8 });
     return [...nodes.values()].map((node) => {
       const top = node.y - Number(node.aheight);
+      if (node.overhead) return { x: node.x, y: top + node.overhead.h, ...node.overhead };
       return node.type === 'monster'
         ? { x: node.x, y: top + 5, w: 28, h: 6 }
         : { x: node.x, y: top + 10, w: measure.measureText(String(node.name)).width + 10, h: 12 };

@@ -57,7 +57,7 @@ const pretty = (value: number) => Number(value.toFixed(2)).toLocaleString();
 const plus = (value: number) => (value > 0 ? '+' : '') + pretty(value);
 
 /** render_prop_lines, in the client's order: label, colour, how the value reads */
-const PROP_LINES: Record<string, [label: string, color: string, format?: (v: number) => string]> = {
+export const PROP_LINES: Record<string, [label: string, color: string, format?: (v: number) => string]> = {
   gold: ['Gold', 'gold', (v) => plus(v) + '%'],
   luck: ['Luck', '#5DE376', (v) => plus(v) + '%'],
   xp: ['XP', '#1E73DE', (v) => plus(v) + '%'],

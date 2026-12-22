@@ -17,6 +17,10 @@ export type TMapCanvasProps = {
   /** the newest feed, read every frame without re-rendering React */
   feedRef: React.MutableRefObject<API.TLiveFeed>;
   focus?: string;
+  /** the view stays where it is dragged, instead of following the focused character */
+  isFreeCamera: boolean;
+  /** BossBars, whose bars and name tags follow their boss or character */
+  bossBarsRef: React.RefObject<HTMLDivElement>;
 };
 
 // theme colors change only when the user picks a theme
@@ -50,10 +54,30 @@ const createFreshFilter = <T extends { seq: number; by: string }>() => {
 };
 
 /** The focused character's map and surroundings, redrawn every frame from the latest beats */
-export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
+export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus, isFreeCamera, bossBarsRef }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const focusRef = useRef(focus);
   focusRef.current = focus;
+  const isFreeCameraRef = useRef(isFreeCamera);
+  isFreeCameraRef.current = isFreeCamera;
+  /** the free camera's place, and whose view of which map it belongs to */
+  const freeCameraRef = useRef<{ x: number; y: number; of: string }>();
+  const dragRef = useRef<{ x: number; y: number }>();
+
+  const dragStartHandler = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { x: event.clientX, y: event.clientY };
+  };
+  const dragHandler = (event: React.PointerEvent) => {
+    const { current: from } = dragRef;
+    const { current: camera } = freeCameraRef;
+    if (!event.isPrimary || !from || !camera) return;
+    camera.x -= (event.clientX - from.x) / MAP_SCALE;
+    camera.y -= (event.clientY - from.y) / MAP_SCALE;
+    dragRef.current = { x: event.clientX, y: event.clientY };
+  };
+  const dragEndHandler = () => (dragRef.current = undefined);
 
   useEffect(() => {
     let frameId = 0;
@@ -95,7 +119,13 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
       if (!focus || !me) return;
       if (focus !== shownFocus)
         (shownFocus = focus), combatText.clear(), projectiles.clear(), fx.clear(), emotes.clear(), smoother.clear();
-      const camera = smoother.at(focus, me.x, me.y);
+      const followed = smoother.at(focus, me.x, me.y);
+      // another character or map starts at the character again
+      const view = `${focus} ${me.in}`;
+      if (!isFreeCameraRef.current) freeCameraRef.current = undefined;
+      else if (freeCameraRef.current?.of !== view)
+        freeCameraRef.current = { x: followed.x, y: followed.y, of: view };
+      const camera = freeCameraRef.current ?? followed;
 
       ctx.imageSmoothingEnabled = false;
       ctx.setTransform(
@@ -172,6 +202,23 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
         if (hit.heal !== undefined && (hit.source === 'partyheal' || hit.source === 'selfheal'))
           fx.startAnim(hit.id, 'party_heal');
       }
+      const { e: originX, f: originY } = ctx.getTransform();
+      for (const bar of (bossBarsRef.current?.children ?? []) as Iterable<HTMLElement>) {
+        const anchor = anchors.get(bar.dataset.id!);
+        bar.style.visibility = anchor ? 'visible' : 'hidden';
+        if (!anchor) continue;
+        const x = Math.round(originX + anchor.x * MAP_SCALE);
+        const isTag = 'tag' in bar.dataset;
+        const y = Math.round(originY + (anchor.top + (isTag ? 10 : 0)) * MAP_SCALE);
+        // whoever stands lower on the map is in front
+        bar.style.zIndex = String(Math.round(anchor.y));
+        bar.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+        if (isTag) continue;
+        anchor.overhead = {
+          w: bar.offsetWidth / MAP_SCALE,
+          h: bar.offsetHeight / MAP_SCALE,
+        };
+      }
       // the module needs this frame's entities before it can place the new hits on them
       combatText.sync(
         entities.flatMap((entity) => {
@@ -203,5 +250,16 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus }) => {
     return () => cancelAnimationFrame(frameId);
   }, []);
 
-  return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      onPointerDown={dragStartHandler}
+      onPointerMove={dragHandler}
+      onPointerUp={dragEndHandler}
+      onPointerCancel={dragEndHandler}
+      className={`fixed inset-0 ${
+        isFreeCamera ? 'touch-none cursor-grab active:cursor-grabbing' : 'pointer-events-none'
+      }`}
+    />
+  );
 };

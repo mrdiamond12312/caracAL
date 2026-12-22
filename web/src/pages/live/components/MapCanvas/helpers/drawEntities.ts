@@ -1,3 +1,4 @@
+import { isBoss } from '@/const/live';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
 import {
   directionOf,
@@ -63,9 +64,16 @@ const FILTER_SCALE = 2;
 // wings, hats and weapons reach this far past the body
 const REACH = 30;
 const filterCanvas = document.createElement('canvas');
+// a filter costs more than the body under it, so its result is kept while the pose holds, but
+// not for long: hats animate and sheets load
+const FILTER_KEEP_MS = 100;
+const filtered = new Map<string, { key: string; at: number; canvas: HTMLCanvasElement }>();
 
 const drawFiltered = (
   ctx: CanvasRenderingContext2D,
+  id: string,
+  /** all that changes how the body looks */
+  poseKey: string,
   filter: string,
   size: { w: number; h: number },
   x: number,
@@ -74,18 +82,30 @@ const drawFiltered = (
 ) => {
   const width = size.w + REACH * 2;
   const height = size.h + REACH * 2;
+  const left = Math.round(width / 2);
+  const top = height - REACH;
+  const key = `${filter}|${width}|${height}|${poseKey}`;
+  const now = performance.now();
+  const kept = filtered.get(id);
+  if (kept?.key === key && now - kept.at < FILTER_KEEP_MS) {
+    ctx.drawImage(kept.canvas, x - left, y - top, width, height);
+    return;
+  }
+  for (const [other, { at }] of filtered) if (now - at > 1000) filtered.delete(other);
   filterCanvas.width = width * FILTER_SCALE;
   filterCanvas.height = height * FILTER_SCALE;
   const target = filterCanvas.getContext('2d')!;
   target.imageSmoothingEnabled = false;
   target.scale(FILTER_SCALE, FILTER_SCALE);
-  const left = Math.round(width / 2);
-  const top = height - REACH;
   draw(target, left, top);
-  ctx.save();
-  ctx.filter = filter;
-  ctx.drawImage(filterCanvas, x - left, y - top, width, height);
-  ctx.restore();
+  const canvas = kept?.canvas ?? document.createElement('canvas');
+  canvas.width = filterCanvas.width;
+  canvas.height = filterCanvas.height;
+  const result = canvas.getContext('2d')!;
+  result.filter = filter;
+  result.drawImage(filterCanvas, 0, 0);
+  filtered.set(id, { key, at: now, canvas });
+  ctx.drawImage(canvas, x - left, y - top, width, height);
 };
 
 export type TPalette = { ink: string; accent: string; hp: string };
@@ -132,26 +152,6 @@ const drawName = (
   ctx.fillText(text, x, y);
 };
 
-/** The nearby list's slanted level tag, around a name: no combat text looks like it */
-const drawNameTag: typeof drawName = (ctx, text, x, y, color, ink) => {
-  ctx.font = NAME_FONT;
-  ctx.textAlign = 'center';
-  const half = ctx.measureText(text).width / 2 + 4;
-  ctx.beginPath();
-  ctx.moveTo(x - half + 2, y - 8);
-  ctx.lineTo(x + half, y - 8);
-  ctx.lineTo(x + half - 2, y + 2);
-  ctx.lineTo(x - half, y + 2);
-  ctx.closePath();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = ink;
-  ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.fillStyle = ink;
-  ctx.fillText(text, x, y);
-};
-
 /**
  * The map's NPCs from G, as the client's add_npc places them: `static` sheets show one frame,
  * `fullstatic` stand in their facing, the rest loop their 3-frame emote. Those in sight come
@@ -186,7 +186,7 @@ export const drawEntities = (
     const size = { w: spriteWidth(entity.skin) || 26, h: spriteHeight(entity.skin) || 32 };
     const body = (target: CanvasRenderingContext2D, bx: number, by: number) =>
       drawBody(target, entity, frame, direction, bx, by);
-    if (isGray) drawFiltered(ctx, 'grayscale(1)', size, x, y, body);
+    if (isGray) drawFiltered(ctx, `ghost ${entity.id}`, `${frame}|${direction}`, 'grayscale(1)', size, x, y, body);
     else body(ctx, x, y);
   }
   [...entities]
@@ -234,9 +234,11 @@ export const drawEntities = (
       const body = (target: CanvasRenderingContext2D, bx: number, by: number) =>
         drawBody(target, entity, frame, direction, bx, by, pose?.swing, emote?.headSway);
       const filter = fx.filterOf(entity);
-      if (filter) drawFiltered(ctx, filter, anchor, x, y, body);
+      const poseKey = [skin, frame, direction, pose?.swing, emote?.headSway, entity.rip].join();
+      if (filter) drawFiltered(ctx, entity.id, poseKey, filter, anchor, x, y, body);
       else body(ctx, x, y);
-      if (entity.mtype && entity.hp < entity.max_hp)
+      // bosses have BossBars
+      if (entity.mtype && !isBoss(entity.mtype) && entity.hp < entity.max_hp)
         drawBar(ctx, palette, x, y - h - 6, entity.hp / entity.max_hp);
       ctx.restore();
       anchors.set(entity.id, anchor);
@@ -246,7 +248,7 @@ export const drawEntities = (
   return anchors;
 };
 
-/** Player names, drawn after the combat text so it passes behind them; own ones on top, as tags */
+/** Player names, drawn after the combat text so it passes behind them; own ones are BossBars' tags */
 export const drawNames = (
   ctx: CanvasRenderingContext2D,
   entities: API.TEntity[],
@@ -254,14 +256,13 @@ export const drawNames = (
   ownNames: Set<string>,
   palette: TPalette,
 ) => {
-  const isOwn = (entity: API.TEntity) => ownNames.has(entity.id);
-  [...entities]
-    .sort((a, b) => Number(isOwn(a)) - Number(isOwn(b)) || a.y - b.y)
+  entities
+    .filter((entity) => !ownNames.has(entity.id))
+    .sort((a, b) => a.y - b.y)
     .forEach((entity) => {
       const anchor = anchors.get(entity.id);
       if (!anchor?.isCharacter) return;
-      const draw = isOwn(entity) ? drawNameTag : drawName;
       const color = resolveClassColor(entity.ctype);
-      draw(ctx, entity.name ?? entity.id, anchor.x, anchor.top + 8, color, palette.ink);
+      drawName(ctx, entity.name ?? entity.id, anchor.x, anchor.top + 8, color, palette.ink);
     });
 };

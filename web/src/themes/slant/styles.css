@@ -1,0 +1,6 @@
+/* low performance mode: bars snap, no glow */
+[data-low-performance] .stagger-bar,
+[data-low-performance] .stagger-bar * {
+  transition: none !important;
+  filter: none !important;
+}
