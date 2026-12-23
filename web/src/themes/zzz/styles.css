@@ -106,6 +106,16 @@
   contain: layout;
 }
 
+/* the name tag over our characters' heads leans and rounds like the plate */
+:root[data-theme='zzz'] .name-tag {
+  border-radius: 4px;
+  transform: skewX(-20deg);
+}
+
+:root[data-theme='zzz'] .name-tag__text {
+  transform: skewX(20deg);
+}
+
 .unit-plate__face {
   position: relative;
   flex: none;

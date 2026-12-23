@@ -7,6 +7,7 @@ import { isBoss, MAP_SCALE } from '@/const/live';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
 import { formatTime, getPercent } from '@/lib/ecu/lib/format';
 import { useThemeParts } from '@/themes';
+import { brighten } from '@/utils/colors';
 import { humanize } from '@/utils/numbers';
 
 export type TBossBarsProps = {
@@ -77,6 +78,9 @@ const BossBar: React.FC<TBossBarProps> = ({ entity, targetClass }) => {
   );
 };
 
+// the class colours are too dark for the tag's dark text, merchant and ranger most of all
+const TAG_MIN_LUMA = 160;
+
 /** The nearby list's slanted level tag, around a name: no combat text looks like it */
 const NameTag: React.FC<TBossBarsProps['own'][number]> = ({ name, ctype }) => (
   <div
@@ -86,14 +90,14 @@ const NameTag: React.FC<TBossBarsProps['own'][number]> = ({ name, ctype }) => (
     style={{ fontSize: 8 * MAP_SCALE }}
   >
     <div
-      className="-skew-x-[11deg]"
+      className="name-tag -skew-x-[11deg]"
       style={{
         padding: `${MAP_SCALE}px ${3 * MAP_SCALE}px`,
-        background: resolveClassColor(ctype),
+        background: brighten(resolveClassColor(ctype), TAG_MIN_LUMA),
         boxShadow: `0 0 0 ${MAP_SCALE}px rgb(var(--hud-ink))`,
       }}
     >
-      <div className="skew-x-[11deg]">{name}</div>
+      <div className="name-tag__text skew-x-[11deg]">{name}</div>
     </div>
   </div>
 );

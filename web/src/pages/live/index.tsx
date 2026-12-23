@@ -57,6 +57,7 @@ const LivePage: React.FC = () => {
   const themeSettings = useTheme();
   const lowPerformance = useSavedFlag('caracal-live-low-performance', 'data-low-performance');
   const smallCaps = useSavedFlag('caracal-live-small-caps', 'data-small-caps', true);
+  const eyeCandy = useSavedFlag('caracal-live-eye-candy', 'data-eye-candy', true);
   const freeCamera = useSavedFlag('caracal-live-free-camera');
   const names = Object.keys(feed.beats).sort();
   const { focus, pinned, selectHandler } = useFocus(names, freeCamera.isOn);
@@ -171,6 +172,7 @@ const LivePage: React.FC = () => {
             view={view}
             viewHandler={setView}
             smallCaps={smallCaps}
+            eyeCandy={eyeCandy}
             lowPerformance={lowPerformance}
             {...themeSettings}
           />

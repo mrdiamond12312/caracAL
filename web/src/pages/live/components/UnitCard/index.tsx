@@ -2,7 +2,7 @@ import React from 'react';
 
 import { EffectsRow } from '@/components/EffectsRow';
 import { CardLines, HoverCard, TCardLine } from '@/components/HoverCard';
-import { isBoss } from '@/const/live';
+import { ACTIVE_COLOR, isBoss } from '@/const/live';
 import { TPoint } from '@/hooks/useHover';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
 import { PROP_LINES } from '@/utils/itemInfo';
@@ -17,9 +17,12 @@ export type TUnitCardProps = {
 
 const pool = (value: number, max: number) => `${value.toLocaleString()} / ${max.toLocaleString()}`;
 
+const AFK_LABELS: Record<string, string> = { true: 'AFK', code: 'Code', bot: 'Bot' };
+
 /** A character's or monster's vitals, stats, buffs and debuffs, beside the cursor */
 export const UnitCard: React.FC<TUnitCardProps> = ({ at, name, unit }) => {
   const mtype = 'mtype' in unit ? unit.mtype : undefined;
+  const afk = 'afk' in unit ? unit.afk : undefined;
   const def = mtype ? G.monsters[mtype] : undefined;
   // monsters: the feed only sends what differs from the game's data
   const stats = def ? { ...def, ...unit } : unit;
@@ -27,6 +30,15 @@ export const UnitCard: React.FC<TUnitCardProps> = ({ at, name, unit }) => {
   const lines: TCardLine[] = [
     { label: 'Level', value: unit.level ?? 1 },
     ...(unit.ctype ? [{ label: 'Class', value: unit.ctype }] : []),
+    ...(afk === undefined
+      ? []
+      : [
+          {
+            label: 'Status',
+            color: afk === false ? ACTIVE_COLOR : undefined,
+            value: afk === false ? 'Active' : (AFK_LABELS[String(afk)] ?? 'AFK'),
+          },
+        ]),
     { label: PROP_LINES.hp[0], color: PROP_LINES.hp[1], value: pool(unit.hp, unit.max_hp) },
     ...(unit.max_mp
       ? [

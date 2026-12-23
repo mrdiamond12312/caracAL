@@ -84,6 +84,8 @@ function pack_entity(ent, def) {
     //players: the party's chief and the account owner, which the nearby list groups by
     party: ent.party,
     owner: ent.owner,
+    //players: false while someone is at the keyboard, else true, "code" or "bot"
+    afk: ent.type === "character" ? ent.afk || false : undefined,
     pdps: ent.pdps,
     s: ent.s,
     target: ent.target,
@@ -98,10 +100,11 @@ function pack_entity(ent, def) {
     speed: ent.speed,
     stand: ent.stand,
     pzazz: ent.pzazz,
-    //weapons are drawn in hand, nothing else of the gear is needed
+    //weapons are drawn in hand, and a party hat colors skill lines; nothing else of the gear is needed
     slots: ent.slots && {
       mainhand: ent.slots.mainhand && pick(ent.slots.mainhand, ["name", "level"]),
       offhand: ent.slots.offhand && pick(ent.slots.offhand, ["name", "level"]),
+      helmet: ent.slots.helmet && pick(ent.slots.helmet, ["name"]),
     },
   };
 }
@@ -171,9 +174,10 @@ function register_stat_beat(g_con) {
     texts.push(pick(data, ["message", "id", "x", "y", "args"])),
   );
   g_con.socket?.on("ui", (data) => {
-    //item payloads can be large and the map never reads them
+    //item payloads can be large and the map only shows which item it is
     const { item, ...rest } = data;
-    fx.push({ event: "ui", ...rest });
+    const name = typeof item === "string" ? item : item?.name;
+    fx.push({ event: "ui", ...rest, ...(name && { item: { name, skin: item.skin } }) });
   });
   g_con.socket?.on("disappear", (data) => {
     if (data.effect || data.invis) fx.push({ event: "disappear", ...pick(data, ["id", "effect", "invis"]) });

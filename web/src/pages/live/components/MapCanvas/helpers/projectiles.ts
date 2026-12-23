@@ -2,6 +2,7 @@ import type { TGlow } from '@/utils/glow';
 import { applyGlow, getImage, isReady } from '@/utils/sprites';
 
 import type { TAnchor } from './ecuCombatText';
+import { createTail, drawTail, growTail, hasEyeCandy, type TTail } from './projectileTails';
 
 type TRay = {
   animation: string;
@@ -26,6 +27,7 @@ type TShot = {
   speed: number;
   /** the attacker's weapon glow, which a non-pure projectile carries (game.js filter_wglow) */
   glow?: TGlow;
+  tail?: TTail;
   firstRotation?: number;
   rotation?: number;
   born: number;
@@ -49,6 +51,8 @@ export const createProjectiles = () => {
   const glowCache = new Map<string, { canvas: HTMLCanvasElement; pad: number }>();
 
   let rays: TRay[] = [];
+  // a tail outlives its shot until it has faded
+  let tails: TTail[] = [];
 
   const ingest = (
     actions: API.TAction[],
@@ -69,7 +73,11 @@ export const createProjectiles = () => {
         });
       const anim = def?.animation && G.animations[def.animation];
       if (!anim) continue;
+      const glow = def.pure ? undefined : glowOfAttacker(action.attacker);
+      const tail = hasEyeCandy() ? createTail(action.projectile!, glow?.color) : undefined;
+      if (tail) tails.push(tail);
       shots.push({
+        tail,
         pid: action.pid,
         animation: def.animation,
         attacker: action.attacker,
@@ -79,7 +87,7 @@ export const createProjectiles = () => {
             ? { x: action.x, y: action.y }
             : undefined,
         speed: anim.speed || def.speed || 10,
-        glow: def.pure ? undefined : glowOfAttacker(action.attacker),
+        glow,
         born: now,
         last: now,
       });
@@ -122,6 +130,9 @@ export const createProjectiles = () => {
 
   const draw = (ctx: CanvasRenderingContext2D, anchors: Map<string, TAnchor>, now = Date.now()) => {
     drawRays(ctx, anchors, now);
+    // a flying shot draws its own, right under its sprite
+    const flying = new Set(shots.map((shot) => shot.tail));
+    tails = tails.filter((tail) => flying.has(tail) || drawTail(ctx, tail, now));
     shots = shots.filter((shot) => {
       if (now - shot.born > MAX_FLIGHT_MS) return false;
       if (!shot.pos) {
@@ -162,6 +173,18 @@ export const createProjectiles = () => {
       // framefps is the ms per frame
       const frame = Math.floor((now - shot.born) / (anim.framefps || 15)) % frames;
       const scale = anim.scale || 1;
+      if (shot.tail) {
+        // a directional sprite's bottom is its rear, often a few empty rows, so the tail starts a
+        // bit under it; the others trail from their middle
+        const angle = anim.directional ? shot.rotation : 0;
+        const lift = height * scale * (anim.directional ? 0.25 : 0.5);
+        growTail(
+          shot.tail,
+          { x: shot.pos.x + Math.sin(angle) * lift, y: shot.pos.y - Math.cos(angle) * lift },
+          now,
+        );
+        drawTail(ctx, shot.tail, now);
+      }
       ctx.save();
       ctx.translate(shot.pos.x, shot.pos.y);
       if (anim.directional) ctx.rotate(shot.rotation);
@@ -197,6 +220,7 @@ export const createProjectiles = () => {
   const clear = () => {
     shots = [];
     rays = [];
+    tails = [];
   };
 
   return { ingest, land, draw, clear };

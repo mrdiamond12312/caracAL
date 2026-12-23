@@ -2,7 +2,7 @@ import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import React, { useState } from 'react';
 
 import { Emblem } from '@/components/Emblem';
-import { isBoss } from '@/const/live';
+import { ACTIVE_COLOR, isBoss } from '@/const/live';
 import { useHover } from '@/hooks/useHover';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
 import { useThemeParts } from '@/themes';
@@ -60,6 +60,14 @@ const PlayerRow: React.FC<TRowProps> = ({ entity, coming }) => {
       <span className="truncate-outlined" style={{ color: classColor }}>
         {entity.name ?? entity.id}
       </span>
+      {entity.afk === false && (
+        <span
+          role="img"
+          aria-label="Active"
+          className="shrink-0 w-2 h-2 rounded-full ring-2 ring-hud-ink"
+          style={{ background: ACTIVE_COLOR }}
+        />
+      )}
     </NameRow>
   );
   return (

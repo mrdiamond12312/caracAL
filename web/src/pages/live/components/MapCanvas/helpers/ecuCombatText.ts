@@ -1,6 +1,7 @@
 import { installCombatText } from '@/lib/ecu/host/combatText';
 
 import { conditionDisplayName, isConditionDebuff } from '@/lib/ecu/lib/gameIcon';
+import { brighten } from '@/utils/colors';
 import { COINS, skillIcon } from '@/utils/sprites';
 
 import { createTextLayout, keepClear, type TBox, type TLabel } from './textLayout';
@@ -41,6 +42,8 @@ const FONT = '"Inpin Hongmengti", Helvetica, sans-serif';
 // one dark outline for every text: the module's are tinted like the fill, or white and glowing
 const OUTLINE = '#16110d';
 const OUTLINE_WIDTH = 3;
+// a stroke wider than the holes of 6, 8 and 9 leaves a gap in them, a thinner one closes it
+const HOLE_WIDTH = 2;
 // a white rim around it marks the selected character's own numbers
 const MINE_RIM_WIDTH = 6;
 const ICON_SIZE = 12;
@@ -54,17 +57,6 @@ const REPEAT_MS = 1500;
 
 const measure = document.createElement('canvas').getContext('2d')!;
 const fontOf = (style: TStyle) => `${style.fontWeight ?? 'bold'} ${style.fontSize ?? 14}px ${FONT}`;
-
-/** Dark fills (mp, reflect, grey) mixed toward white until they stand off the outline */
-const MIN_LUMA = 130;
-const brighten = (color: string) => {
-  const rgb = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
-  const luma = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
-  // not a #rrggbb color gives NaN and stays as it is
-  if (!(luma < MIN_LUMA)) return color;
-  const mix = (MIN_LUMA - luma) / (255 - luma);
-  return `rgb(${rgb.map((value) => Math.round(value + (255 - value) * mix)).join(' ')})`;
-};
 
 // conditions with a generic icon that one skill stands for
 const CONDITION_SKILLS: Record<string, string> = { tangled: 'entangle', fingered: '4fingers' };
@@ -265,6 +257,9 @@ const drawText = (ctx: CanvasRenderingContext2D, node: Node) => {
       ctx.strokeStyle = OUTLINE;
     }
     ctx.strokeText(line, x, y);
+    ctx.lineWidth = HOLE_WIDTH;
+    ctx.strokeText(line, x, y);
+    ctx.lineWidth = OUTLINE_WIDTH;
     ctx.fillStyle = fillOf(y);
     ctx.fillText(line, x, y);
   });

@@ -1,4 +1,4 @@
-import { isBoss } from '@/const/live';
+import { ACTIVE_COLOR, isBoss } from '@/const/live';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
 import {
   directionOf,
@@ -152,12 +152,29 @@ const drawName = (
   ctx.fillText(text, x, y);
 };
 
+/** An npc's name tag, `$` first; a few npcs have no name */
+const drawNpcName = (
+  ctx: CanvasRenderingContext2D,
+  npc: string,
+  x: number,
+  y: number,
+  palette: TPalette,
+) => {
+  const name = G.npcs[npc]?.name;
+  if (name) drawName(ctx, `$ ${name}`, x, y, palette.accent, palette.ink);
+};
+
 /**
  * The map's NPCs from G, as the client's add_npc places them: `static` sheets show one frame,
  * `fullstatic` stand in their facing, the rest loop their 3-frame emote. Those in sight come
  * live with the entities; this fills in the ones out of it. Citizens walk about, so only live.
  */
-export const drawNpcs = (ctx: CanvasRenderingContext2D, map: string, live: Set<string>) => {
+export const drawNpcs = (
+  ctx: CanvasRenderingContext2D,
+  map: string,
+  live: Set<string>,
+  palette: TPalette,
+) => {
   for (const placed of G.maps[map]?.npcs ?? []) {
     const npc = G.npcs[placed.id];
     const position = placed.position ?? placed.positions?.[0];
@@ -166,6 +183,7 @@ export const drawNpcs = (ctx: CanvasRenderingContext2D, map: string, live: Set<s
     if (npc.type === 'static') drawSprite(ctx, npc.skin, 0, 0, x, y);
     else if (npc.type === 'fullstatic') drawSprite(ctx, npc.skin, 1, facing ?? 0, x, y);
     else drawSprite(ctx, npc.skin, emoteFrame(npc.atype), 0, x, y);
+    drawNpcName(ctx, placed.id, x, y - (spriteHeight(npc.skin) || 32) - 2, palette);
   }
 };
 
@@ -238,7 +256,7 @@ export const drawEntities = (
       if (filter) drawFiltered(ctx, entity.id, poseKey, filter, anchor, x, y, body);
       else body(ctx, x, y);
       // bosses have BossBars
-      if (entity.mtype && !isBoss(entity.mtype) && entity.hp < entity.max_hp)
+      if (entity.mtype && !isBoss(entity.mtype) && (entity.hp < entity.max_hp || entity.target))
         drawBar(ctx, palette, x, y - h - 6, entity.hp / entity.max_hp);
       ctx.restore();
       anchors.set(entity.id, anchor);
@@ -248,7 +266,7 @@ export const drawEntities = (
   return anchors;
 };
 
-/** Player names, drawn after the combat text so it passes behind them; own ones are BossBars' tags */
+/** Player and npc names, drawn after the combat text so it passes behind them; own ones are BossBars' tags */
 export const drawNames = (
   ctx: CanvasRenderingContext2D,
   entities: API.TEntity[],
@@ -261,8 +279,19 @@ export const drawNames = (
     .sort((a, b) => a.y - b.y)
     .forEach((entity) => {
       const anchor = anchors.get(entity.id);
+      if (anchor && entity.npc) drawNpcName(ctx, entity.npc, anchor.x, anchor.top + 8, palette);
       if (!anchor?.isCharacter) return;
       const color = resolveClassColor(entity.ctype);
-      drawName(ctx, entity.name ?? entity.id, anchor.x, anchor.top + 8, color, palette.ink);
+      const name = entity.name ?? entity.id;
+      drawName(ctx, name, anchor.x, anchor.top + 8, color, palette.ink);
+      if (entity.afk !== false) return;
+      ctx.beginPath();
+      // drawName leaves its font set, so this measures the name as drawn
+      ctx.arc(anchor.x - ctx.measureText(name).width / 2 - 4, anchor.top + 5, 2, 0, 2 * Math.PI);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = palette.ink;
+      ctx.stroke();
+      ctx.fillStyle = ACTIVE_COLOR;
+      ctx.fill();
     });
 };

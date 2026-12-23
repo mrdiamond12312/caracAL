@@ -12,6 +12,7 @@ export type TSettingsMenuProps = ReturnType<typeof useTheme> & {
   view: VIEW;
   viewHandler: (view: VIEW) => void;
   smallCaps: TFlag;
+  eyeCandy: TFlag;
   lowPerformance: TFlag;
 };
 
@@ -72,6 +73,7 @@ export const SettingsMenu: React.FC<TSettingsMenuProps> = ({
   colorProfile,
   colorProfileHandler,
   smallCaps,
+  eyeCandy,
   lowPerformance,
 }) => (
   <>
@@ -109,8 +111,13 @@ export const SettingsMenu: React.FC<TSettingsMenuProps> = ({
           {...flagProps(smallCaps)}
         />
         <Choice
+          label="Eye candy"
+          title="Projectile tails and fancy skill lines; always off in low performance mode"
+          {...flagProps(eyeCandy)}
+        />
+        <Choice
           label="Low perf"
-          title="Low performance mode: bars snap, rings step, no glow or blur"
+          title="Low performance mode: bars snap, rings step, no glow, blur or eye candy"
           {...flagProps(lowPerformance)}
         />
       </div>

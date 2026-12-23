@@ -141,7 +141,7 @@ export const MapCanvas: React.FC<TMapCanvasProps> = ({ feedRef, focus, isFreeCam
         const geo = G.geometry[me.map];
         ctx.drawImage(mapCanvas, geo.min_x, geo.min_y);
       }
-      drawNpcs(ctx, me.map, new Set(me.entities.flatMap(({ npc }) => npc ?? [])));
+      drawNpcs(ctx, me.map, new Set(me.entities.flatMap(({ npc }) => npc ?? [])), palette);
       chests.draw(ctx, me.map, me.chests);
 
       // own characters in the same instance replace their copies in the focused one's view

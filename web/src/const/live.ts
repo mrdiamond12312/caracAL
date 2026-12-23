@@ -1,6 +1,9 @@
 // caracAL relays adventure.land's images same-origin, so canvases that draw them stay readable
 export const AL_ORIGIN = '/al';
 
+/** the client's green for a player who is not afk */
+export const ACTIVE_COLOR = '#34bf15';
+
 export const MAP_SCALE = 2;
 
 export const FOCUS_CYCLE_MS = 10_000;

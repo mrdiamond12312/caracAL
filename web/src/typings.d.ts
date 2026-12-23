@@ -22,6 +22,8 @@ declare namespace API {
     level?: number;
     party?: string;
     owner?: string;
+    /** other players: false while someone is at the keyboard */
+    afk?: boolean | 'code' | 'bot';
     pdps?: number;
     s?: TConditions;
     target?: string;

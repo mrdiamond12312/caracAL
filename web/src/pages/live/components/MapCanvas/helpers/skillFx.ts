@@ -1,7 +1,9 @@
-import { directionOf } from '@/utils/sprites';
+import { directionOf, drawCharacter, skillIcon } from '@/utils/sprites';
 
+import { createBeam, partyColors } from './beams';
 import type { TAnchor } from './ecuCombatText';
 import type { TFxEngine } from './fx';
+import { hasEyeCandy } from './projectileTails';
 
 type TPoint = { x: number; y: number };
 type TSay = (message: string, id: string, args?: Record<string, unknown>) => void;
@@ -118,6 +120,32 @@ const hullOf = (points: TPoint[]) => {
   return [...half(sorted), ...half([...sorted].reverse())];
 };
 
+// a square big enough for a body with hat and weapon, drawn at the map's 2x
+const SHADOW_PX = 80;
+
+/** Draws a character's running frames as silhouettes in one color, each painted once */
+const shadowOf = (entity: API.TEntity, direction: number) => {
+  const frames = new Map<string, HTMLCanvasElement>();
+  return (ctx: CanvasRenderingContext2D, x: number, y: number, frame: number, color: string) => {
+    const key = frame + color;
+    let shadow = frames.get(key);
+    if (!shadow) {
+      shadow = document.createElement('canvas');
+      shadow.width = shadow.height = SHADOW_PX * 2;
+      const c = shadow.getContext('2d')!;
+      c.imageSmoothingEnabled = false;
+      c.scale(2, 2);
+      drawCharacter(c, entity, frame, direction, SHADOW_PX / 2, SHADOW_PX - 16);
+      c.globalCompositeOperation = 'source-atop';
+      c.globalAlpha = 0.65;
+      c.fillStyle = color;
+      c.fillRect(0, 0, SHADOW_PX, SHADOW_PX);
+      frames.set(key, shadow);
+    }
+    ctx.drawImage(shadow, x - SHADOW_PX / 2, y - SHADOW_PX + 16, SHADOW_PX, SHADOW_PX);
+  };
+};
+
 /** The client's reaction to a socket `ui`, `light`, `upgrade`, `tavern` or effect-bearing `disappear` */
 export const playSkillFx = (
   event: API.TFx,
@@ -136,6 +164,26 @@ export const playSkillFx = (
   const npcIds = (test: (npc: string) => boolean) =>
     [...entities.values()].filter(({ npc }) => npc && test(npc)).map(({ id }) => id);
   const at = (id?: string) => (id ? anchors.get(id) : undefined);
+  /** the skill's own beam if it has one, else the client's line; a party hat recolors either */
+  const connect = (userId: string, from: TPoint, to: TPoint, color: string, width?: number) => {
+    const party = partyColors(entities.get(userId));
+    const beam = hasEyeCandy() ? createBeam(event.type ?? '', from, to, party) : undefined;
+    const skin =
+      event.type === 'rspeed'
+        ? G.skills.rspeed.skin
+        : event.item?.skin || G.items[event.item?.name]?.skin;
+    if (beam && skin) beam.icon = () => skillIcon(skin, '#1a1a1a');
+    const user = entities.get(userId);
+    if (beam?.style.look === 'runner' && user) {
+      const heading = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+      beam.shadow = shadowOf(user, directionOf(heading));
+    }
+    if (beam) fx.beam(beam);
+    if (beam && !beam.style.hasLine) return;
+    if (!party) return fx.line(from, to, color, width);
+    fx.line({ x: from.x - 1, y: from.y - 1 }, { x: to.x - 1, y: to.y - 1 }, party[1]);
+    fx.line(from, to, party[0]);
+  };
   if (event.event === 'disappear') {
     const actor = at(event.id);
     if (actor && event.invis) fx.smoke('explode_p', actor.x, actor.y);
@@ -189,7 +237,7 @@ export const playSkillFx = (
     const victims = ((event.ids ?? []) as string[]).flatMap((id) => at(id) ?? []);
     for (const victim of victims) {
       if (type === 'fanofknives') {
-        fx.line(attacker, victim, '#4FB8AE', 2);
+        connect(event.name, attacker, victim, '#4FB8AE', 2);
         continue;
       }
       const near = { x: (victim.x + attacker.x * 2) / 3, y: (victim.y + attacker.y * 2) / 3 };
@@ -206,13 +254,13 @@ export const playSkillFx = (
     const [color, anim, fromKey = 'from', toKey = 'to'] = link;
     const from = at(event[fromKey]);
     const to = at(event[toKey]);
-    if (from && to) fx.line(from, to, color);
+    if (from && to) connect(event[fromKey], from, to, color);
     if (anim && to) fx.startAnim(event[toKey], anim);
   }
   if (type === 'huntersmark') {
     const from = at(event.name);
     const to = at(event.id);
-    if (from && to) fx.line(from, to, '#730E0B');
+    if (from && to) connect(event.name, from, to, '#730E0B');
   }
   const callout = CALLOUTS[type];
   if (callout) {
@@ -230,7 +278,7 @@ export const playSkillFx = (
       const from = at(event.name);
       for (const id of event.ids ?? []) {
         const to = at(id);
-        if (from && to) fx.line(from, to, '#E58619');
+        if (from && to) connect(event.name, from, to, '#E58619');
       }
     }
   }
@@ -249,6 +297,9 @@ export const playSkillFx = (
   }
 };
 
+// the client's appearing: transport runs until the alpha is back to 1
+const ARRIVAL_MS = 170;
+
 /**
  * Animations the entity's own state drives: the town() channel, a teleport arrival, a blink,
  * and conditions with a looping sprite. Call once a frame per entity.
@@ -257,7 +308,7 @@ export const createStateFx = (fx: TFxEngine, say: TSay) => {
   const trailAt = new Map<string, number>();
   const exposed = new Set<string>();
   const seenMotion = new Map<string, string>();
-  const seenTp = new Set<string>();
+  const arrivedAt = new Map<string, number>();
   const rings = new Set<string>();
 
   return (entity: API.TEntity, anchor: TAnchor) => {
@@ -285,17 +336,17 @@ export const createStateFx = (fx: TFxEngine, say: TSay) => {
       const side = { 1: -10, 2: 10 }[directionOf(entity.angle) as 1 | 2] ?? 0;
       fx.smoke('explode_p', anchor.x + side, anchor.y - 8, 8 * 16.6);
     }
-    const town = !!entity.c?.town;
-    if (town && !fx.hasAnim(id, 'transport')) fx.startAnim(id, 'transport');
-    if (!town && fx.hasAnim(id, 'transport') && !entity.tp) fx.stopAnim(id, 'transport');
-    // the client's appearing: transport runs until the alpha is back to 1, at most 900ms
-    if (entity.tp && !seenTp.has(id)) {
-      seenTp.add(id);
+    // caracAL's client runs without graphics and never clears `tp`, so an arrival ends by time
+    if (!entity.tp) arrivedAt.delete(id);
+    else if (!arrivedAt.has(id)) {
+      arrivedAt.set(id, now);
       fx.startAnim(id, 'transport');
       fx.startFade(id, 'appear');
-      setTimeout(() => fx.stopAnim(id, 'transport'), 170);
     }
-    if (!entity.tp) seenTp.delete(id);
+    const isArriving = now - (arrivedAt.get(id) ?? 0) < ARRIVAL_MS;
+    const town = !!entity.c?.town;
+    if (town && !fx.hasAnim(id, 'transport')) fx.startAnim(id, 'transport');
+    if (!town && !isArriving && fx.hasAnim(id, 'transport')) fx.stopAnim(id, 'transport');
     const isGm = G.npcs[entity.npc ?? '']?.role === 'gm';
     for (const [key, name, mode] of CONDITION_ANIMS) {
       const anim = key === 'invincible' && isGm ? 'gm' : name;
@@ -315,7 +366,7 @@ export const createStateFx = (fx: TFxEngine, say: TSay) => {
     if (entity.s?.magiport) fx.startFade(id, 'magiport');
     else if (entity.s?.blink) fx.startFade(id, 'blink');
     else if (town) fx.startFade(id, 'town');
-    else if (!seenTp.has(id)) fx.stopFade(id);
+    else if (!isArriving) fx.stopFade(id);
     const motion = entity.motion;
     if (motion?.id && seenMotion.get(id) !== motion.id) {
       seenMotion.set(id, motion.id);

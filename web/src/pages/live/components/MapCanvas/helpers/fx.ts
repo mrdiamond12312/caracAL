@@ -1,5 +1,6 @@
 import { directionOf, drawSprite, getImage, isReady, spriteHeight, weaponSprite } from '@/utils/sprites';
 
+import { drawBeam, type TBeam } from './beams';
 import type { TAnchor } from './ecuCombatText';
 
 /**
@@ -96,6 +97,7 @@ export const createFx = () => {
   const fades = new Map<string, TFade>();
   let effects: TMapEffect[] = [];
   let lines: TLine[] = [];
+  let beams: TBeam[] = [];
   const shifts = new Map<string, TShift>();
   const travels = new Map<string, TTravel>();
   const slams = new Map<string, TSlam>();
@@ -271,6 +273,8 @@ export const createFx = () => {
     const [stroke, size] = LINE_COLORS[color] ?? [color, width];
     lines.push({ x1: from.x, y1: from.y - 2, x2: to.x, y2: to.y - 2, color: stroke, size, start: Date.now() });
   };
+
+  const beam = (started: TBeam) => beams.push(started);
 
   /** direction_logic + attack_animation_logic + animate_weapon, on a socket `action` */
   const attack = (id: string, from: TAnchor, to: { x: number; y: number }, source?: string) => {
@@ -481,6 +485,7 @@ export const createFx = () => {
       return true;
     });
     ctx.globalAlpha = 1;
+    beams = beams.filter((item) => drawBeam(ctx, item, now));
   };
 
   const clear = () => {
@@ -494,6 +499,7 @@ export const createFx = () => {
     shieldHits.clear();
     effects = [];
     lines = [];
+    beams = [];
     sparks = [];
     ghosts = [];
   };
@@ -524,6 +530,7 @@ export const createFx = () => {
     look,
     mapEffect,
     line,
+    beam,
     attack,
     pose,
     drawUnder,
