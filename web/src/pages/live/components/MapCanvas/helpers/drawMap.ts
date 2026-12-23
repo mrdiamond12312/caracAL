@@ -1,6 +1,7 @@
 import { loadImage } from '@/utils/sprites';
 
-const maps = new Map<string, Promise<HTMLCanvasElement>>();
+// a painted map takes up to 50MB
+const KEPT_MAPS = 3;
 
 /**
  * Paints a map's tiles once into a canvas, the way the client's create_map lays them out.
@@ -50,14 +51,24 @@ const paintMap = async (mapName: string) => {
 
 /** @returns the painted map once ready, undefined until then */
 export const getMapCanvas = (() => {
-  const ready = new Map<string, HTMLCanvasElement>();
+  // least recently shown first
+  const maps = new Map<string, { canvas?: HTMLCanvasElement }>();
   return (mapName: string) => {
     if (!G.geometry[mapName]) return undefined;
-    if (!maps.has(mapName))
-      maps.set(
-        mapName,
-        paintMap(mapName).then((canvas) => (ready.set(mapName, canvas), canvas)),
-      );
-    return ready.get(mapName);
+    let entry = maps.get(mapName);
+    if (!entry) {
+      const fresh: { canvas?: HTMLCanvasElement } = (entry = {});
+      paintMap(mapName).then((canvas) => {
+        fresh.canvas = canvas;
+        // the browser can wipe a canvas (GPU reset, memory pressure) and hands it back blank
+        canvas.addEventListener('contextrestored', () => {
+          if (maps.get(mapName) === fresh) maps.delete(mapName);
+        });
+      });
+    }
+    maps.delete(mapName);
+    maps.set(mapName, entry);
+    if (maps.size > KEPT_MAPS) maps.delete(maps.keys().next().value!);
+    return entry.canvas;
   };
 })();
