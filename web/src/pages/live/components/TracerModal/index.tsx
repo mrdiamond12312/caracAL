@@ -102,14 +102,14 @@ const DeathMarker: React.FC<TDeathMarkerProps> = ({ who, causes, row, beat, cx =
     height={MARK_SIZE * 1.5}
     className="overflow-visible"
   >
-    {/* a hard 1px edge around the shapes lifts them off the line */}
-    <div className="ledger-death flex flex-col items-center text-title text-white [filter:drop-shadow(1px_0_#000)_drop-shadow(-1px_0_#000)_drop-shadow(0_1px_#000)_drop-shadow(0_-1px_#000)]">
+    {/* a hard 1px edge around the shapes lifts them off the line; each draws its own, a filter here costs most of the frame rate */}
+    <div className="ledger-death flex flex-col items-center text-title text-white [-webkit-text-stroke:2px_#000] [paint-order:stroke_fill]">
       <div
         className="flex items-center justify-center"
         style={{ width: MARK_SIZE, height: MARK_SIZE }}
       >
         {beat ? (
-          <Portrait skin={beat.skin} cx={beat.cx} className="w-full h-full" />
+          <Portrait skin={beat.skin} cx={beat.cx} isEdged className="w-full h-full" />
         ) : (
           who.charAt(0)
         )}
@@ -117,7 +117,11 @@ const DeathMarker: React.FC<TDeathMarkerProps> = ({ who, causes, row, beat, cx =
       <div className="flex flex-wrap items-center justify-center gap-0.5 mt-1 text-body leading-none">
         {causes.map(([cause, count]) => (
           <React.Fragment key={cause}>
-            <CauseBadge cause={cause} size={MARK_SIZE * 0.36} />
+            <CauseBadge
+              cause={cause}
+              size={MARK_SIZE * 0.36}
+              className="shadow-[0_0_0_1px_#000]"
+            />
             {count > 1 && `×${count}`}
           </React.Fragment>
         ))}
@@ -287,6 +291,14 @@ export const TracerModal = React.memo<TTracerModalProps>(({ storage, feedRef, on
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  // the HUD's bars and filters behind the modal cost it half its frame rate
+  useEffect(() => {
+    const root = document.documentElement;
+    if (root.hasAttribute('data-low-performance')) return;
+    root.setAttribute('data-low-performance', '');
+    return () => root.removeAttribute('data-low-performance');
+  }, []);
 
   // the same array until new samples come, or recharts animates again on every render
   const gold = useMemo(() => teamGold(samples), [samples]);

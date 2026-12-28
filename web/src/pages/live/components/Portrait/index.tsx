@@ -9,6 +9,8 @@ export type TPortraitProps = {
   isDead?: boolean;
   /** thick neon-yellow outline that follows the sprite's shape */
   isOutlined?: boolean;
+  /** thin black edge painted into the canvas: a CSS filter would be redrawn on every frame of the map */
+  isEdged?: boolean;
   /** display size, the pixels stay crisp at any of them */
   className?: string;
 };
@@ -16,6 +18,14 @@ export type TPortraitProps = {
 const SIZE = 28;
 // leaves room above the head for hats
 const TOP_MARGIN = 6;
+// an edged portrait is drawn at 2x, so its edge is half a sprite pixel
+const EDGE_RES = 2;
+const EDGES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
 
 /** The character's head and shoulders in their cosmetics, facing right */
 export const Portrait: React.FC<TPortraitProps> = ({
@@ -23,9 +33,11 @@ export const Portrait: React.FC<TPortraitProps> = ({
   cx,
   isDead,
   isOutlined,
+  isEdged,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const res = isEdged ? EDGE_RES : 1;
 
   useEffect(() => {
     // cosmetic sheets load one by one, so repaint until the last one lands
@@ -33,20 +45,32 @@ export const Portrait: React.FC<TPortraitProps> = ({
       // the repaint timer can outlive the canvas by a tick
       const ctx = canvasRef.current?.getContext('2d');
       if (!ctx) return;
+      ctx.setTransform(res, 0, 0, res, 0, 0);
+      ctx.imageSmoothingEnabled = !isEdged;
       ctx.clearRect(0, 0, SIZE, SIZE);
       const feet = spriteHeight(skin) + TOP_MARGIN;
       drawCharacter(ctx, { skin, cx }, 1, DIRECTION.right, SIZE / 2, feet);
+      if (!isEdged) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.shadowColor = '#000';
+      for (const [x, y] of EDGES) {
+        ctx.shadowOffsetX = x;
+        ctx.shadowOffsetY = y;
+        ctx.drawImage(ctx.canvas, 0, 0, SIZE, SIZE);
+      }
+      ctx.restore();
     };
     paint();
     const timer = setInterval(paint, 500);
     return () => clearInterval(timer);
-  }, [skin, JSON.stringify(cx)]);
+  }, [skin, JSON.stringify(cx), isEdged]);
 
   return (
     <canvas
       ref={canvasRef}
-      width={SIZE}
-      height={SIZE}
+      width={SIZE * res}
+      height={SIZE * res}
       style={
         isOutlined
           ? {
