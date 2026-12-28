@@ -142,17 +142,28 @@ function migrate_old_storage(path, localStorage) {
         res.sendFile(path.resolve(`./game_files/${version}/data.js`)),
       );
       express_inst.get("/live", (req, res) => {
-        //gzip with one shared window: consecutive beats repeat most of each other, ~15x smaller
-        const gzip = /\bgzip\b/.test(req.headers["accept-encoding"] || "");
+        //one shared window: consecutive beats repeat most of each other
+        //a beat is bigger than all of gzip's window, brotli's holds several: 4x smaller again, for less cpu
+        //browsers only offer brotli over https
+        const accepted = req.headers["accept-encoding"] || "";
+        const encoding = ["br", "gzip"].find((x) => new RegExp(`\\b${x}\\b`).test(accepted));
         res.set({
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-cache, no-transform",
           Connection: "keep-alive",
-          ...(gzip && { "Content-Encoding": "gzip" }),
+          ...(encoding && { "Content-Encoding": encoding }),
         });
         res.flushHeaders();
-        const out = gzip ? zlib.createGzip() : res;
-        if (gzip) out.pipe(res);
+        const { BROTLI_PARAM_QUALITY, BROTLI_PARAM_LGWIN } = zlib.constants;
+        const out =
+          encoding === "br"
+            ? zlib.createBrotliCompress({
+                params: { [BROTLI_PARAM_QUALITY]: 5, [BROTLI_PARAM_LGWIN]: 20 },
+              })
+            : encoding === "gzip"
+              ? zlib.createGzip()
+              : res;
+        if (encoding) out.pipe(res);
         //each push carries only the events and logs this page has not seen yet
         let sent_seq = 0;
         let sent_logs_ver = -1;
@@ -173,12 +184,13 @@ function migrate_old_storage(path, localStorage) {
           sent_logs_ver = live_logs_ver;
           sent_seq = live_hit_seq;
           out.write(`data: ${JSON.stringify(msg)}\n\n`);
-          //a sync flush sends this push now instead of waiting for gzip's buffer to fill
-          if (gzip) out.flush(zlib.constants.Z_SYNC_FLUSH);
+          //sends this push now instead of waiting for the compressor's buffer to fill
+          if (encoding === "br") out.flush(zlib.constants.BROTLI_OPERATION_FLUSH);
+          if (encoding === "gzip") out.flush(zlib.constants.Z_SYNC_FLUSH);
         }, STAT_BEAT_INTERVAL);
         req.on("close", () => {
           clearInterval(push);
-          if (gzip) out.end();
+          if (encoding) out.end();
         });
       });
       //everything the bot scripts stored: set() values, bankCache, published info:<name>
