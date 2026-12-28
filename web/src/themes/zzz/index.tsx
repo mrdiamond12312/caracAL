@@ -1,7 +1,7 @@
 import { CircleNotch, Question, Skull } from '@phosphor-icons/react';
 import React from 'react';
 
-import { isBoss } from '@/const/live';
+import { callCostTone, CC_LIMIT, isBoss } from '@/const/live';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
 import { MonsterPortrait, Portrait } from '@/pages/live/components/Portrait';
 
@@ -43,10 +43,16 @@ const CharacterVitals: React.FC<TCharacterVitalsProps> = ({
     }
     face={<Portrait skin={beat.skin} cx={beat.cx} isDead={beat.rip} className="w-full h-full" />}
     faceColor={resolveClassColor(beat.ctype)}
+    faceBar={
+      <div
+        className={`h-full origin-left ${callCostTone(beat.cc)[0]}`}
+        style={{ transform: `scaleX(${Math.min(1, beat.cc / CC_LIMIT).toFixed(3)})` }}
+      />
+    }
     hpLabel={beat.rip && <Skull weight="fill" className="text-hud-hp" />}
     foot={isFocused && `${beat.hp} / ${beat.max_hp}`}
     under={
-      <div className="flex gap-1.5 font-title text-xs leading-none text-white [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
+      <div className="flex gap-1 [word-spacing:-2px] font-title text-xs leading-none text-white [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill]">
         <span>Lv {beat.level}</span>
         {isFocused ? (
           <span className="text-neutral-400">{`${((100 * beat.xp) / beat.max_xp).toFixed(
@@ -58,6 +64,7 @@ const CharacterVitals: React.FC<TCharacterVitalsProps> = ({
             {`${Math.round(beat.ping)}ms`}
           </span>
         )}
+        {isFocused && <span className={callCostTone(beat.cc)[1]}>CC {Math.round(beat.cc)}</span>}
       </div>
     }
   />

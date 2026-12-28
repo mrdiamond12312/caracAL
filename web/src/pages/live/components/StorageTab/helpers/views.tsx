@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { MonsterPortrait } from '../../Portrait';
+import { ANIMATION } from '../../StatsPanel/helpers/history';
 import { nameOf, relative } from './format';
 
 const DAY = 86_400_000;
@@ -186,8 +187,10 @@ export const PingsView: React.FC<{ value: Record<string, { samples?: number[]; a
   const realms = Object.keys(value).sort();
   const [picked, setPicked] = useState<string>();
   const realm = picked && value[picked] ? picked : realms[0];
+  const samples = (realm && value[realm].samples) || [];
+  // the storage is parsed anew every few seconds, the pings in it mostly stay
+  const points = useMemo(() => samples.map((ms, index) => ({ index, ms })), [samples.join()]);
   if (!realm) return <span className="text-neutral-500">none</span>;
-  const samples = value[realm].samples ?? [];
   const sorted = [...samples].sort((a, b) => a - b);
   const avg = samples.reduce((sum, ms) => sum + ms, 0) / Math.max(1, samples.length);
   return (
@@ -221,7 +224,7 @@ export const PingsView: React.FC<{ value: Record<string, { samples?: number[]; a
       </div>
       <div className="h-28">
         <ResponsiveContainer>
-          <LineChart data={samples.map((ms, index) => ({ index, ms }))}>
+          <LineChart data={points}>
             <CartesianGrid stroke="rgb(255 255 255 / 0.08)" vertical={false} />
             <XAxis dataKey="index" hide />
             <YAxis width={36} tick={{ fill: '#a3a3a3', fontSize: 12 }} domain={['dataMin - 5', 'dataMax + 5']} />
@@ -230,7 +233,7 @@ export const PingsView: React.FC<{ value: Record<string, { samples?: number[]; a
               formatter={(ms: number) => [`${ms}ms`, 'ping']}
               labelFormatter={() => ''}
             />
-            <Line dataKey="ms" stroke="rgb(var(--hud-accent))" dot={false} isAnimationActive={false} />
+            <Line dataKey="ms" stroke="rgb(var(--hud-accent))" dot={false} {...ANIMATION} />
           </LineChart>
         </ResponsiveContainer>
       </div>

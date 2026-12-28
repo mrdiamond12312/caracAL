@@ -1,5 +1,5 @@
-import { CaretLeft, CaretRight } from '@phosphor-icons/react';
-import React, { useRef, useState } from 'react';
+import { CaretLeft, CaretRight, ChartBar } from '@phosphor-icons/react';
+import React, { useCallback, useRef, useState } from 'react';
 
 import { VIEW } from '@/const/live';
 import { useLiveFeed } from '@/hooks/useLiveFeed';
@@ -20,6 +20,7 @@ import { NearbyList } from './components/NearbyList';
 import { PartyGroup } from './components/PartyGroup';
 import { SettingsMenu } from './components/SettingsMenu';
 import { parse } from './components/StorageTab/helpers/format';
+import { TracerModal } from './components/TracerModal';
 import { useComings } from './hooks/useComings';
 import { useFocus } from './hooks/useFocus';
 
@@ -82,6 +83,8 @@ const LivePage: React.FC = () => {
   const bossBarsRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState(VIEW.map);
   const [isLogOpen, setIsLogOpen] = useState(false);
+  const [isTracerOpen, setIsTracerOpen] = useState(false);
+  const closeTracerHandler = useCallback(() => setIsTracerOpen(false), []);
   // the right sidebar starts folded on narrow screens unless the user chose otherwise
   const [isSidebarOpen, setIsSidebarOpen] = useState(
     () => (localStorage.getItem(SIDEBAR_KEY) ?? String(innerWidth >= 1280)) === 'true',
@@ -159,7 +162,28 @@ const LivePage: React.FC = () => {
             onZoom={() => setIsLogOpen(true)}
           />
           <InfoPanel name={focus} beat={beat} storage={storage} />
-          <StatsPanel beats={feed.beats} rollingDps={rollingDps} />
+          <button
+            type="button"
+            onClick={() => setIsTracerOpen(true)}
+            title="Where the gold goes, and how well the bots loot, kill and tank"
+            className="ui-panel tracer-button group pointer-events-auto shrink-0 flex items-center gap-3 px-3 py-2 bg-hud-panel/80 backdrop-blur-sm border-r-4 border-hud-accent font-title small-caps text-left"
+          >
+            <ChartBar
+              size={32}
+              weight="fill"
+              className="text-hud-accent group-hover:text-hud-ink"
+            />
+            <span className="text-title text-white group-hover:text-hud-ink">Tracer</span>
+            <span className="text-body text-neutral-400 group-hover:text-hud-ink">
+              gold · efficiency
+            </span>
+            <CaretRight
+              size={24}
+              weight="bold"
+              className="ml-auto text-hud-accent transition-transform group-hover:translate-x-1 group-hover:text-hud-ink"
+            />
+          </button>
+          <StatsPanel beats={feed.beats} rollingDps={rollingDps} focus={focus} />
         </div>
 
         <div className="ui-bar absolute bottom-3 left-3 flex items-center gap-3 px-2 py-1 bg-hud-panel/80 font-title text-base small-caps text-neutral-300">
@@ -189,6 +213,9 @@ const LivePage: React.FC = () => {
           )}
         </div>
         {isLogOpen && <LogModal onClose={() => setIsLogOpen(false)} />}
+        {isTracerOpen && (
+          <TracerModal storage={storage} feedRef={feedRef} onClose={closeTracerHandler} />
+        )}
       </div>
     </ThemeContext.Provider>
   );

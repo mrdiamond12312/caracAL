@@ -4,3 +4,133 @@
   transition: none !important;
   filter: none !important;
 }
+
+/* the gold tracer's bars: StaggerBar's black frame and slanted end */
+:root[data-theme='slant'] {
+  --ledger-in: 61 220 151;
+  --ledger-out: var(--hud-hp);
+  --ledger-luck: var(--hud-mp);
+}
+
+:root[data-theme='slant'] .ledger-card {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+
+:root[data-theme='slant'] .ledger-meter {
+  height: 14px;
+  padding: 2px;
+  background: #000;
+  clip-path: polygon(0 2px, 100% 0, calc(100% - 6px) 100%, 0 calc(100% - 2px));
+}
+
+:root[data-theme='slant'] .ledger-meter__fill {
+  display: block;
+  height: 100%;
+  min-width: 5px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+:root[data-theme='slant'] .ledger-column.is-in {
+  clip-path: polygon(0 min(7px, 50%), 100% 0, 100% 100%, 0 100%);
+}
+
+:root[data-theme='slant'] .ledger-column.is-out {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - min(7px, 50%)), 0 100%);
+}
+
+:is(.ledger-meter__fill, .ledger-column).is-in {
+  background: rgb(var(--ledger-in));
+}
+
+:is(.ledger-meter__fill, .ledger-column).is-out {
+  background: rgb(var(--ledger-out));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-column {
+    animation: ledger-grow 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  }
+
+  .ledger-death {
+    animation: ledger-appear 0.3s 0.5s backwards;
+  }
+
+  .ledger-meter__fill {
+    animation: ledger-fill 0.5s ease-out;
+    transition: width 0.4s ease-out;
+  }
+}
+
+/* slides out from behind the zero line, where its foreignObject clips it, so the tip keeps its shape */
+.ledger-column.is-in {
+  --behind: 100%;
+}
+
+.ledger-column.is-out {
+  --behind: -100%;
+}
+
+@keyframes ledger-grow {
+  from {
+    transform: translateY(var(--behind));
+  }
+}
+
+@keyframes ledger-fill {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes ledger-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* opens the tracer; over each theme's panel background */
+:root[data-theme] .tracer-button:hover {
+  background: rgb(var(--hud-accent));
+}
+
+.ledger-tile.is-gold {
+  --tone: var(--hud-accent);
+}
+
+.ledger-tile.is-in {
+  --tone: var(--ledger-in);
+}
+
+.ledger-tile.is-out {
+  --tone: var(--ledger-out);
+}
+
+.ledger-amount {
+  display: inline-block;
+}
+
+/* the cut corner is painted, a clip-path would cut the number that sticks out */
+:root[data-theme='slant'] .ledger-tile {
+  padding-top: 26px;
+  background: linear-gradient(-45deg, transparent 7px, rgb(0 0 0 / 0.35) 7.5px);
+}
+
+/* room for the numbers above the cards */
+:root[data-theme='slant'] .ledger-tiles {
+  margin-top: 12px;
+}
+
+/* tilted, hanging over the card's top right corner */
+:root[data-theme='slant'] .ledger-figure {
+  position: absolute;
+  top: -16px;
+  right: -4px;
+  color: rgb(var(--tone));
+  font-size: 36px;
+  line-height: 38px;
+  transform: rotate(-4deg) skewX(-12deg);
+}
+
+:root[data-theme='slant'] .ledger-amount {
+  transform: skewX(-12deg);
+}

@@ -11,6 +11,8 @@ class LiveHistory {
   #path;
   #samples = [];
   #damage = {};
+  #taken = {};
+  #healed = {};
   #timer;
 
   constructor(path, get_beats) {
@@ -40,17 +42,25 @@ class LiveHistory {
     }
   }
 
-  //damage a character dealt, counted from its own socket only so hits are never doubled
+  //damage a character dealt and took and what it healed, counted from its own socket only so hits are never doubled
   add_hits(char_name, hits) {
     for (const hit of hits) {
       if (hit.hid === char_name && hit.damage > 0) {
         this.#damage[char_name] = (this.#damage[char_name] || 0) + hit.damage;
+      }
+      if (hit.id === char_name && hit.damage > 0) {
+        this.#taken[char_name] = (this.#taken[char_name] || 0) + hit.damage;
+      }
+      if (hit.hid === char_name && hit.heal > 0) {
+        this.#healed[char_name] = (this.#healed[char_name] || 0) + hit.heal;
       }
     }
   }
 
   sample(beats) {
     const chars = {};
+    const per_second = (sums, name) =>
+      Math.round((sums[name] || 0) / (SAMPLE_MS / 1000));
     for (const [name, beat] of Object.entries(beats)) {
       chars[name] = {
         ctype: beat.ctype,
@@ -58,10 +68,14 @@ class LiveHistory {
         level: beat.level,
         xp: beat.xp,
         pdps: beat.pdps,
-        dps: Math.round((this.#damage[name] || 0) / (SAMPLE_MS / 1000)),
+        dps: per_second(this.#damage, name),
+        taken: per_second(this.#taken, name),
+        healed: per_second(this.#healed, name),
       };
     }
     this.#damage = {};
+    this.#taken = {};
+    this.#healed = {};
     if (!Object.keys(chars).length) return;
     const sample = { at: Date.now(), chars };
     this.#samples.push(sample);

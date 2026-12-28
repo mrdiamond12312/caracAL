@@ -115,8 +115,70 @@ declare namespace API {
     at: number;
     chars: Record<
       string,
-      { ctype?: string; gold: number; level: number; xp: number; pdps?: number; dps: number }
+      { ctype?: string; gold: number; level: number; xp: number; pdps?: number; dps: number; taken?: number; healed?: number }
     >;
+  };
+
+  /** the bots' gold ledger (gold_ledger.62.js), kept in /storage as `tradeLog:<name>` */
+  type TTradeRow = {
+    /** start of the hour */
+    at: number;
+    kind: 'buy' | 'sell' | 'craft' | 'dismantle' | 'shoot' | 'loot' | 'exchange';
+    /** the mtype for shoot */
+    item: string;
+    level: number;
+    player: string | null;
+    event: string | null;
+    q: number;
+    /** for the whole q, always positive */
+    gold: number;
+    /** loot only: about what those chests pay at goldm 1 */
+    baseGold?: number | null;
+  };
+
+  /** `killLog:<name>` of the gold ledger; the whole party logs each kill, never sum them over characters */
+  type TKillRow = {
+    /** start of the hour */
+    at: number;
+    /** mtype */
+    mob: string;
+    server: string;
+    kills: number;
+    /** luck the drops rolled at, summed over the kills; 100 a kill is no bonus */
+    luckPct: number;
+  };
+
+  /** `exchangeLog:<name>` of the gold ledger; its gold is already in the trades, never add it to them */
+  type TExchangeRow = {
+    /** start of the hour */
+    at: number;
+    from: string;
+    fromLevel: number;
+    /** item id, "gold", "shells" or a cosmetic; null for nothing */
+    got: string | null;
+    /** how often that prize came; bonus drops add prizes, so the sum can exceed the exchanges */
+    times: number;
+    /** how many in all, the amount for gold and shells */
+    q: number;
+  };
+
+  /** `deathLog:<name>` of the gold ledger */
+  type TDeathRow = {
+    at: number;
+    cause: 'mob' | 'player' | 'harakiri' | 'unknown';
+    /** mtype or player name */
+    by: string | null;
+    harakiri: boolean;
+    tome: boolean;
+    /** already in the trades as the tome's buy, never add it to them */
+    tomeGold: number;
+    lostGold: number;
+    lostXp: number;
+    server: string;
+    map: string;
+    x: number;
+    y: number;
+    ping: number;
   };
 
   /** a pino entry from caracAL, as LogPrinter reads it */

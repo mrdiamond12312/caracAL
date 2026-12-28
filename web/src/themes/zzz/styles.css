@@ -185,6 +185,22 @@
   --face-height: calc(var(--hp-height) + var(--bar-gap) + var(--mp-height) + var(--under-height));
 }
 
+.unit-plate__face.has-bar {
+  height: calc(var(--face-height) - 7px);
+}
+
+/* takes the face's width and lean */
+.unit-plate__face-bar {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  background: #47484c;
+  border-radius: 2px;
+}
+
 .unit-plate__under {
   z-index: -1;
 }
@@ -837,4 +853,164 @@
 
 :root[data-theme='zzz'] .ui-panel .recharts-default-tooltip {
   border-radius: 12px;
+}
+
+/* the gold tracer's bars: the plate's leaning black, its HP colours, round corners */
+:root[data-theme='zzz'] {
+  --ledger-in: 70 240 90;
+  --ledger-out: var(--hud-hp);
+  --ledger-luck: 169 166 255;
+  /* the HP fill's red twin */
+  --ledger-out-blend: #ff1450, #ff4d94 60%, #ff9ad5;
+}
+
+:root[data-theme='zzz'] .ledger-meter {
+  height: 14px;
+  margin-inline: 3px;
+  padding: 3px;
+  background: #000;
+  border-radius: 3px;
+  transform: skewX(-20deg);
+}
+
+:root[data-theme='zzz'] .ledger-meter__fill {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 1px;
+}
+
+:root[data-theme='zzz'] .ledger-meter__fill.is-in {
+  background: var(--hud-hp-fill);
+}
+
+:root[data-theme='zzz'] .ledger-meter__fill.is-out {
+  background: linear-gradient(90deg, var(--ledger-out-blend));
+}
+
+/* the HP fill standing up; round only at the end that grows */
+:root[data-theme='zzz'] .ledger-column.is-in {
+  background: linear-gradient(0deg, #00ff47, #b4f51a 60%, #f4ff00);
+  border-radius: 99px 99px 0 0;
+}
+
+:root[data-theme='zzz'] .ledger-column.is-out {
+  background: linear-gradient(var(--ledger-out-blend));
+  border-radius: 0 0 99px 99px;
+}
+
+/* these cards bring their own padding */
+:root[data-theme='zzz'] .ui-card:is(.ledger-card, .ledger-tile) > * {
+  padding-inline: 0;
+}
+
+/*
+ * The game's check-in cards: charcoal with a sheen, a dash over a small label, a chunky number over the
+ * top right corner and a tear-off stub under it. The accent came in and rises out of the card, red went out and sinks into it, the second accent is the special one.
+ */
+:root[data-theme='zzz'] .ledger-tiles {
+  margin-top: 14px;
+}
+
+:root[data-theme='zzz'] .ledger-tile {
+  --card: linear-gradient(115deg, var(--ui-button-hover) 48%, var(--ui-button) 48.5%);
+  --label: #a0a0a0;
+  --ticket: #fff;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}
+
+:root[data-theme='zzz'] .ledger-tile.is-in {
+  --ticket: rgb(var(--hud-accent));
+}
+
+:root[data-theme='zzz'] .ledger-tile.is-out {
+  --ticket: rgb(var(--ledger-out));
+  --card: linear-gradient(
+    65deg,
+    var(--ui-button) 48%,
+    color-mix(in srgb, var(--ui-button), rgb(var(--ledger-out)) 28%) 48.5%
+  );
+}
+
+:root[data-theme='zzz'] .ledger-tile.is-gold {
+  --card: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--ui-accent-2), white 14%) 48%,
+    var(--ui-accent-2) 48.5%
+  );
+  --label: #fff;
+}
+
+/* the dash over the label */
+:root[data-theme='zzz'] .ledger-tile::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  width: 16px;
+  height: 3px;
+  background: var(--label);
+}
+
+/* an arrow instead of the dash: up came in, down went out */
+:root[data-theme='zzz'] .ledger-tile:is(.is-in, .is-out)::before {
+  top: 8px;
+  width: 13px;
+  height: 9px;
+  background: var(--ticket);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+:root[data-theme='zzz'] .ledger-tile.is-out::before {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+:root[data-theme='zzz'] .ui-card.ledger-tile > :first-child {
+  flex: 1;
+  min-height: 62px;
+  /* two short lines, beside the number */
+  padding: 19px calc(100% - 5.5rem) 6px 12px;
+  background: var(--card);
+  border-radius: 10px 10px 3px 3px;
+  color: var(--label);
+  line-height: 16px;
+}
+
+:root[data-theme='zzz'] .ledger-figure {
+  position: absolute;
+  top: -13px;
+  right: -3px;
+  color: var(--ticket);
+  font-size: 44px;
+  line-height: 50px;
+  letter-spacing: -0.02em;
+}
+
+:root[data-theme='zzz'] .ledger-tile.is-out .ledger-figure {
+  top: 7px;
+}
+
+@media (orientation: portrait) and (max-device-width: 600px) {
+  :root[data-theme='zzz'] .ledger-figure {
+    font-size: 40px;
+  }
+}
+
+:root[data-theme='zzz'] .ui-card.ledger-tile > :last-child {
+  padding: 6px 8px 4px;
+  background: var(--ticket);
+  border-radius: 0 0 10px 10px;
+  color: rgb(var(--hud-ink));
+  text-align: center;
+  /* torn along the holes */
+  mask: radial-gradient(circle 3px at 50% 0, transparent 95%, #000) 50% 0 / 9px 100%;
+}
+
+:root[data-theme='zzz'] .ledger-amount {
+  font-style: italic;
 }

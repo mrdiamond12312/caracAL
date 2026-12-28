@@ -1,7 +1,7 @@
 import { Question, Skull } from '@phosphor-icons/react';
 import React from 'react';
 
-import { isBoss } from '@/const/live';
+import { callCostTone, CC_LIMIT, isBoss } from '@/const/live';
 import { MonsterPortrait, Portrait } from '@/pages/live/components/Portrait';
 
 import {
@@ -19,6 +19,7 @@ const HP_CUT = 6;
 const HP_TAPER = 8;
 const BAR_WIDTH = { focused: 320, idle: 256 };
 const MP_CUT = 5;
+const MP_TAPER = 6;
 
 /** the HUD card's bars at three quarters */
 const SMALL = { width: 'w-[168px]', hp: 'h-[15px]', mp: 'h-3', cut: 4.5, taper: 6 };
@@ -82,7 +83,7 @@ const CharacterVitals: React.FC<TCharacterVitalsProps> = ({ beat, realm, isFocus
             color="bg-hud-mp"
             className="h-4 w-[65%] shrink-0"
             cutBottom={MP_CUT}
-            taperBottom={6}
+            taperBottom={MP_TAPER}
             shimmer={isFocused}
             isOutlined={isFocused}
             label={isFocused && `${beat.mp}/${beat.max_mp}`}
@@ -93,6 +94,36 @@ const CharacterVitals: React.FC<TCharacterVitalsProps> = ({ beat, realm, isFocus
               1,
             )}%`}</span>
           </div>
+        </div>
+        {/* call cost goes on from MP: its top edge turned onto MP's bottom, its end where MP's stops */}
+        <div
+          className="flex items-start gap-1.5 -mt-[2px] origin-[65%_0]"
+          style={{
+            transform: `rotate(${
+              (Math.atan2(MP_TAPER, 0.65 * (isFocused ? BAR_WIDTH.focused : BAR_WIDTH.idle)) *
+                180) /
+              Math.PI
+            }deg)`,
+          }}
+        >
+          <div className="shrink-0" style={{ width: `calc(65% - ${MP_CUT}px)` }}>
+            <StaggerBar
+              value={beat.cc}
+              max={CC_LIMIT}
+              color={callCostTone(beat.cc)[0]}
+              className={isFocused ? 'h-3' : 'h-2.5'}
+              cutBottom={3}
+              taperBottom={2}
+              isOutlined={isFocused}
+            />
+          </div>
+          <span
+            className={`font-title small-caps text-xs leading-none whitespace-nowrap -skew-x-[17deg] [-webkit-text-stroke:3px_rgb(var(--hud-ink))] [paint-order:stroke_fill] ${
+              callCostTone(beat.cc)[1]
+            }`}
+          >
+            CC{isFocused && ` ${Math.round(beat.cc)}`}
+          </span>
         </div>
       </div>
     </div>

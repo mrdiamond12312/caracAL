@@ -2,7 +2,7 @@ import React from 'react';
 
 import { EffectsRow } from '@/components/EffectsRow';
 import { CardLines, HoverCard, TCardLine } from '@/components/HoverCard';
-import { ACTIVE_COLOR, isBoss } from '@/const/live';
+import { ACTIVE_COLOR, CC_LIMIT, isBoss } from '@/const/live';
 import { TPoint } from '@/hooks/useHover';
 import { resolveClassColor } from '@/lib/ecu/lib/colors';
 import { PROP_LINES } from '@/utils/itemInfo';
@@ -36,7 +36,7 @@ export const UnitCard: React.FC<TUnitCardProps> = ({ at, name, unit }) => {
           {
             label: 'Status',
             color: afk === false ? ACTIVE_COLOR : undefined,
-            value: afk === false ? 'Active' : (AFK_LABELS[String(afk)] ?? 'AFK'),
+            value: afk === false ? 'Active' : AFK_LABELS[String(afk)] ?? 'AFK',
           },
         ]),
     { label: PROP_LINES.hp[0], color: PROP_LINES.hp[1], value: pool(unit.hp, unit.max_hp) },
@@ -49,6 +49,7 @@ export const UnitCard: React.FC<TUnitCardProps> = ({ at, name, unit }) => {
           },
         ]
       : []),
+    ...('cc' in unit ? [{ label: 'Call Cost', value: pool(Math.round(unit.cc), CC_LIMIT) }] : []),
     ...unitLines(stats),
     ...(def?.damage_type ? [{ label: 'Damage Type', value: def.damage_type }] : []),
     ...(mtype && unit.target ? [{ label: 'Target', value: unit.target }] : []),

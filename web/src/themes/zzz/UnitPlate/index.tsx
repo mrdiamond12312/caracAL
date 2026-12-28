@@ -47,6 +47,8 @@ export type TUnitPlateProps = {
   face: React.ReactNode;
   /** CSS colour behind the face */
   faceColor?: string;
+  /** the fill of a thin bar under the face, which gets shorter for it */
+  faceBar?: React.ReactNode;
   hpLabel?: React.ReactNode;
   /** on black under the left of the plate */
   foot?: React.ReactNode;
@@ -64,6 +66,7 @@ export const UnitPlate: React.FC<TUnitPlateProps> = ({
   title,
   face,
   faceColor = '#5b5e66',
+  faceBar,
   hpLabel,
   foot,
   under,
@@ -76,10 +79,11 @@ export const UnitPlate: React.FC<TUnitPlateProps> = ({
     <div className="unit-plate__title">{title}</div>
     <div className="unit-plate__plate">
       <div
-        className="unit-plate__face"
+        className={`unit-plate__face ${faceBar ? 'has-bar' : ''}`}
         style={{ background: `linear-gradient(160deg, ${faceColor}, #23262c 75%)` }}
       >
         <div className="unit-plate__portrait">{face}</div>
+        {faceBar && <div className="unit-plate__face-bar">{faceBar}</div>}
       </div>
       <div className="unit-plate__bars">
         {!unit && <div className="unit-plate__pending">{pendingText}</div>}

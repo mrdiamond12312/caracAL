@@ -56,3 +56,14 @@ export enum VIEW {
 /** ECU's boss rule: cooperative monsters, and the crypt's bosses, which are not */
 export const isBoss = (mtype?: string) =>
   !!mtype && (!!G.monsters[mtype]?.cooperative || /^a[1-8]$/.test(mtype));
+
+/** the server drops a character over this many call costs (character.cc) */
+export const CC_LIMIT = 200;
+
+/** fill and text colour; they change where the bots' scripts start to hold back */
+export const callCostTone = (cc: number) =>
+  cc >= 125
+    ? ['bg-red-500', 'text-red-400']
+    : cc >= 100
+    ? ['bg-yellow-300', 'text-yellow-300']
+    : ['bg-neutral-400', 'text-neutral-400'];
