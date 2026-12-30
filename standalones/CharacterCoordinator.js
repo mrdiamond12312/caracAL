@@ -100,6 +100,7 @@ function migrate_old_storage(path, localStorage) {
   //bumped on every new log line, so a push carries the logs only when they changed
   let live_logs_ver = 0;
   const LIVE_HIT_KEEP_MS = 1500;
+  const LIVE_QUEUE_MAX_BYTES = 1024 * 1024;
   //gold, xp and dps over days, for the live map's graphs
   let live_history = null;
   try {
@@ -168,6 +169,8 @@ function migrate_old_storage(path, localStorage) {
         let sent_seq = 0;
         let sent_logs_ver = -1;
         const push = setInterval(() => {
+          //a viewer that is behind misses updates instead of queueing them in memory
+          if (out.writableLength + res.writableLength > LIVE_QUEUE_MAX_BYTES) return;
           const fresh = (list) => list.filter((x) => x.seq > sent_seq);
           const msg = {
             beats: live_beats,
@@ -190,7 +193,7 @@ function migrate_old_storage(path, localStorage) {
         }, STAT_BEAT_INTERVAL);
         req.on("close", () => {
           clearInterval(push);
-          if (encoding) out.end();
+          out.destroy();
         });
       });
       //everything the bot scripts stored: set() values, bankCache, published info:<name>
