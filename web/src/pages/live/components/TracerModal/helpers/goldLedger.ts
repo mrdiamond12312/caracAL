@@ -16,7 +16,7 @@ export const isIncome = ({ kind }: Pick<TTrade, 'kind'>) => INCOME_KINDS.include
 /** Every character's rows of one ledger store; no key means no rows yet */
 export const ledgerRows = <T>(
   storage: API.TStorage,
-  store: 'deathLog' | 'tradeLog' | 'exchangeLog' | 'killLog',
+  store: 'deathLog' | 'tradeLog' | 'exchangeLog' | 'killLog' | 'upgradeLog',
 ) => {
   const prefix = `cstore_${store}:`;
   return Object.entries(storage.local).flatMap(([key, raw]) => {
@@ -125,6 +125,35 @@ export const exchanges = (rows: API.TExchangeRow[]): TExchange[] => {
   found.forEach(({ prizes }) => prizes.sort(byTimes));
   return [...found.values()].sort(byTimes);
 };
+
+type TTries = Pick<API.TUpgradeRow, 'times' | 'wins' | 'gold'>;
+export type TUpgradeItem = TTries & { item: string; levels: (TTries & { level: number })[] };
+export type TUpgradeScroll = TTries & { scroll: string | null; items: TUpgradeItem[] };
+
+/** Rows sharing a field's value, each group with its sums, most gold first */
+const triesBy = <K extends keyof API.TUpgradeRow>(rows: API.TUpgradeRow[], field: K) =>
+  [...new Set(rows.map((row) => row[field]))]
+    .map((value) => {
+      const own = rows.filter((row) => row[field] === value);
+      const sum = (key: keyof TTries) => own.reduce((total, row) => total + row[key], 0);
+      return { value, own, times: sum('times'), wins: sum('wins'), gold: sum('gold') };
+    })
+    .sort((a, b) => b.gold - a.gold || b.times - a.times);
+
+/** What each scroll went into, by item and then by the level before the try */
+export const upgrades = (rows: API.TUpgradeRow[]): TUpgradeScroll[] =>
+  triesBy(rows, 'scroll').map(({ value: scroll, own: ofScroll, ...tries }) => ({
+    scroll,
+    ...tries,
+    items: triesBy(ofScroll, 'item').map(({ value: item, own: ofItem, ...itemTries }) => ({
+      item,
+      ...itemTries,
+      levels: triesBy(ofItem, 'level').map(({ value: level, own: _, ...levelTries }) => ({
+        level,
+        ...levelTries,
+      })),
+    })),
+  }));
 
 export type TDeathMark = {
   who: string;

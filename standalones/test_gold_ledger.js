@@ -30,6 +30,7 @@ const {
   categories,
   isIncome,
   exchanges,
+  upgrades,
   deathMarks,
 } = load(
   path.join(web, "src/pages/live/components/TracerModal/helpers/goldLedger.ts"),
@@ -108,6 +109,69 @@ assert.deepStrictEqual(
       prizes: [
         { got: "gem0", times: 4, q: 6 },
         { got: null, times: 2, q: 0 },
+      ],
+    },
+  ],
+);
+// scrolls, their items and the items' levels add up, each with the most gold first
+const tries = (scroll, item, level, times, wins, gold) => ({
+  at,
+  item,
+  level,
+  scroll,
+  offering: null,
+  times,
+  wins,
+  q: times,
+  gold,
+});
+assert.deepStrictEqual(
+  upgrades([
+    tries(null, "ringsj", 0, 1, 1, 0),
+    tries("scroll2", "ringsj", 7, 1, 1, 10),
+    tries("scroll2", "sword", 7, 2, 1, 20),
+    tries("scroll2", "sword", 8, 3, 0, 30),
+    tries("scroll2", "sword", 7, 2, 1, 20),
+  ]),
+  [
+    {
+      scroll: "scroll2",
+      times: 8,
+      wins: 3,
+      gold: 80,
+      items: [
+        {
+          item: "sword",
+          times: 7,
+          wins: 2,
+          gold: 70,
+          levels: [
+            { level: 7, times: 4, wins: 2, gold: 40 },
+            { level: 8, times: 3, wins: 0, gold: 30 },
+          ],
+        },
+        {
+          item: "ringsj",
+          times: 1,
+          wins: 1,
+          gold: 10,
+          levels: [{ level: 7, times: 1, wins: 1, gold: 10 }],
+        },
+      ],
+    },
+    {
+      scroll: null,
+      times: 1,
+      wins: 1,
+      gold: 0,
+      items: [
+        {
+          item: "ringsj",
+          times: 1,
+          wins: 1,
+          gold: 0,
+          levels: [{ level: 0, times: 1, wins: 1, gold: 0 }],
+        },
       ],
     },
   ],

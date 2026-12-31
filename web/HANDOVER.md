@@ -49,7 +49,7 @@ Changes in `monitoring_util.js` or the coordinator need a caracAL restart. Page 
 | Character tab (doll posed by cow-retro's `weaponPose.ts`, client 4×4 equipment, inventory), Bank, Storage | `InfoPanel`, `ItemGrid`, `StorageTab` |
 | Log feed and modal (LogPrinter format) | `LogFeed`, `LogModal`, `components/LogLine` |
 | Graphs | `StatsPanel`, `hooks/useHistory.ts`, `hooks/useRollingDps.ts` |
-| Tracer: gold (`tradeLog`, `exchangeLog`, `deathLog`) and efficiency (`killLog`, loot's `baseGold`, damage taken and healing from `/history`), from the bots' ledger (checks: `node standalones/test_gold_ledger.js`, `test_efficiency.js`) | `TracerModal`, opened from the bar above the graphs |
+| Tracer: gold (`tradeLog`, `exchangeLog`, `upgradeLog`, `deathLog`) and efficiency (`killLog`, loot's `baseGold`, damage taken and healing from `/history`), from the bots' ledger (checks: `node standalones/test_gold_ledger.js`, `test_efficiency.js`) | `TracerModal`, opened from the bar above the graphs |
 | Themes (CSS variables) and the type scale | `themes/`, `global.css`, `const/theme.ts`, `tailwind.config.js` |
 
 ## Combat text: how it works

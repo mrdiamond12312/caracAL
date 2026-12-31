@@ -36,6 +36,8 @@ import {
   type TCategory,
   type TDeathMark,
   type TExchange,
+  type TUpgradeScroll,
+  upgrades,
 } from './helpers/goldLedger';
 import {
   Card,
@@ -233,6 +235,48 @@ const ExchangeSource: React.FC<TExchange> = ({ from, fromLevel, times, prizes })
   </details>
 );
 
+const UPGRADE_ROW = 'grid grid-cols-[20px_1fr_3rem_6.5rem_3.5rem] items-center gap-2 py-0.5';
+
+const winRate = ({ wins, times }: { wins: number; times: number }) =>
+  `${percent(wins, times)} of ${times}`;
+
+/** One scroll, the items it went into, and their levels when opened */
+const UpgradeScroll: React.FC<TUpgradeScroll> = ({ scroll, items, gold, ...tries }) => (
+  <details open className="text-caption">
+    <summary className="flex items-center gap-2 cursor-pointer list-none border-b border-white/10 hover:bg-white/5">
+      <ItemIcon item={scroll} />
+      <span className="flex-1 min-w-0 truncate text-body text-neutral-100">
+        {scroll ? itemTitle({ name: scroll }) : 'Offering only'}
+      </span>
+      <span className="text-neutral-400">{winRate(tries)}</span>
+      <span className="w-14 text-right text-neutral-100">{humanize(gold)}</span>
+    </summary>
+    {items.map(({ item, levels, ...own }) => (
+      <details key={item}>
+        <summary className={`${UPGRADE_ROW} cursor-pointer list-none hover:bg-white/5`}>
+          <ItemIcon item={item} />
+          <span className="truncate text-neutral-200">{itemTitle({ name: item })}</span>
+          <span className="ledger-meter">
+            <span
+              className="ledger-meter__fill is-out"
+              style={{ width: percent(own.gold, items[0].gold).replace('<', '') }}
+            />
+          </span>
+          <span className="text-right text-neutral-400">{winRate(own)}</span>
+          <span className="text-right text-neutral-200">{humanize(own.gold)}</span>
+        </summary>
+        {levels.map(({ level, ...at }) => (
+          <div key={level} className={`${UPGRADE_ROW} text-neutral-400`}>
+            <span className="col-start-2">from +{level}</span>
+            <span className="col-start-4 text-right">{winRate(at)}</span>
+            <span className="text-right">{humanize(at.gold)}</span>
+          </div>
+        ))}
+      </details>
+    ))}
+  </details>
+);
+
 type TFlowTooltipProps = {
   flows: TFlow[];
   deaths: TDeath[];
@@ -317,6 +361,10 @@ export const TracerModal = React.memo<TTracerModalProps>(({ storage, feedRef, on
     .sort((a, b) => b.at - a.at);
   const exchanged = exchanges(
     ledgerRows<API.TExchangeRow>(storage, 'exchangeLog').filter(isInRange),
+  );
+  // its rows are whole hours in every range
+  const upgraded = upgrades(
+    ledgerRows<API.TUpgradeRow>(storage, 'upgradeLog').filter(({ at }) => at + HOUR > from),
   );
   const { income, expense } = totalsOf(trades);
   const spent = categories(trades.filter((trade) => !isIncome(trade)));
@@ -594,6 +642,23 @@ export const TracerModal = React.memo<TTracerModalProps>(({ storage, feedRef, on
                     total={income}
                     isIn
                   />
+                  <Card
+                    title="Upgrades"
+                    aside={
+                      <span className="text-caption text-neutral-400">
+                        success · scroll cost{rangeMs > 48 * HOUR && ' · last 2 days only'}
+                      </span>
+                    }
+                  >
+                    <div className="flex flex-col gap-3">
+                      {upgraded.map((used) => (
+                        <UpgradeScroll key={String(used.scroll)} {...used} />
+                      ))}
+                    </div>
+                    {!upgraded.length && (
+                      <div className="italic text-caption text-neutral-500">none in this range</div>
+                    )}
+                  </Card>
                   <Card title="Exchanges">
                     <div className="flex flex-col gap-3">
                       {exchanged.map((source) => (

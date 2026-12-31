@@ -162,6 +162,25 @@ declare namespace API {
     q: number;
   };
 
+  /** `upgradeLog:<name>` of the gold ledger, kept 2 days; its gold is already in the trades, never add it to them */
+  type TUpgradeRow = {
+    /** start of the hour */
+    at: number;
+    item: string;
+    /** before the try */
+    level: number;
+    /** upgrade, compound or stat scroll; null for an offering alone */
+    scroll: string | null;
+    offering: string | null;
+    times: number;
+    /** tries that did not break the item */
+    wins: number;
+    /** scrolls used */
+    q: number;
+    /** what those scrolls cost */
+    gold: number;
+  };
+
   /** `deathLog:<name>` of the gold ledger */
   type TDeathRow = {
     at: number;
