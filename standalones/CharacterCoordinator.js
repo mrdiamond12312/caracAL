@@ -32,6 +32,43 @@ function partition(a, fun) {
 //note to self: how to promisify event emitter(once)
 //const someAsyncFunction = util.promisify(myEmitter.once).bind(myEmitter);
 
+function send_zipped(res, type, zipped) {
+  res.set({ "Content-Encoding": "gzip", Vary: "Accept-Encoding" });
+  res.type(type).send(zipped);
+}
+
+/** res.json, gzipped for whoever accepts it; level 1, as these are polled */
+function send_json(req, res, body) {
+  if (!req.acceptsEncodings("gzip")) return res.json(body);
+  zlib.gzip(JSON.stringify(body), { level: 1 }, (err, zipped) =>
+    err ? res.json(body) : send_zipped(res, "json", zipped),
+  );
+}
+
+const zipped_files = new Map();
+/** res.sendFile, gzipped once per version of the file and kept */
+function send_file(req, res, file) {
+  const plain = () =>
+    res.sendFile(file, (err) => {
+      if (err && !res.headersSent) res.sendStatus(404);
+    });
+  if (!req.acceptsEncodings("gzip")) return plain();
+  fs_regular.stat(file, (err, stat) => {
+    if (err) return plain();
+    const hit = zipped_files.get(file);
+    if (hit?.mtime === stat.mtimeMs)
+      return send_zipped(res, path.extname(file), hit.zipped);
+    fs_regular.readFile(file, (err, data) => {
+      if (err) return plain();
+      zlib.gzip(data, (err, zipped) => {
+        if (err) return plain();
+        zipped_files.set(file, { mtime: stat.mtimeMs, zipped });
+        send_zipped(res, path.extname(file), zipped);
+      });
+    });
+  });
+}
+
 function migrate_old_storage(path, localStorage) {
   let file_contents;
   try {
@@ -116,6 +153,9 @@ function migrate_old_storage(path, localStorage) {
       if (!fs_regular.existsSync(web_dist)) {
         console.warn("live map is not built, run: pnpm build-web");
       }
+      express_inst.get(/^\/assets\/[^/]+\.(js|css)$/, (req, res) =>
+        send_file(req, res, path.resolve(web_dist, "assets", path.basename(req.path))),
+      );
       express_inst.use(express.static(web_dist));
       //the game's images, served from here so the page may read their pixels (adventure.land sends no CORS headers)
       const al_images = new Map();
@@ -140,7 +180,7 @@ function migrate_old_storage(path, localStorage) {
         }
       });
       express_inst.get("/data.js", (req, res) =>
-        res.sendFile(path.resolve(`./game_files/${version}/data.js`)),
+        send_file(req, res, path.resolve(`./game_files/${version}/data.js`)),
       );
       express_inst.get("/live", (req, res) => {
         //one shared window: consecutive beats repeat most of each other
@@ -203,14 +243,14 @@ function migrate_old_storage(path, localStorage) {
       );
       express_inst.get("/history", (req, res) => {
         const range_ms = Math.min(Number(req.query.range) || 3600e3, 7 * 24 * 3600e3);
-        res.json(live_history.query(range_ms));
+        send_json(req, res, live_history.query(range_ms));
       });
       express_inst.get("/storage", (req, res) => {
         const pick = (store) =>
           Object.fromEntries(
             [...store.entries()].filter(([key]) => key !== "caracAL"),
           );
-        res.json({
+        send_json(req, res, {
           local: pick(localStorage),
           session: pick(sessionStorage),
         });
@@ -231,7 +271,9 @@ function migrate_old_storage(path, localStorage) {
           const lines = buffer.toString("utf8").split("\n");
           //a cut through the middle of the file leaves a partial first line
           if (start > 0) lines.shift();
-          res.json(
+          send_json(
+            req,
+            res,
             lines
               .filter((line) => line.trim())
               .slice(-500)

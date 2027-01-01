@@ -173,6 +173,9 @@ const Card: React.FC<TCardProps> = ({ store, storeKey, value }) => {
   );
 };
 
+/** the gold ledger's rows, thousands of them: the Tracer charts them */
+const LEDGER_KEY = /^(death|trade|exchange|kill|upgrade)Log:/;
+
 const isEmpty = (value: unknown) =>
   value === undefined ||
   value === null ||
@@ -181,7 +184,8 @@ const isEmpty = (value: unknown) =>
 
 /**
  * The stored keys as cards: per-character keys (realmBeat:Alice, chestSources:Alice:EUI) become
- * one card keyed by their head, empty values and run logs older than 3 days are left out.
+ * one card keyed by their head; the bank and the ledger (drawn elsewhere), empty values and run logs
+ * older than 3 days are left out.
  */
 const cardsOf = (storage: API.TStorage) => {
   const cards = new Map<string, TCardProps>();
@@ -190,9 +194,9 @@ const cardsOf = (storage: API.TStorage) => {
     ['local', storage.local],
   ] as const)
     for (const [key, raw] of Object.entries(record)) {
-      if (key === BANK_CACHE_KEY) continue;
-      const value = parse(raw);
       const bare = bareKey(key);
+      if (key === BANK_CACHE_KEY || LEDGER_KEY.test(bare)) continue;
+      const value = parse(raw);
       if (isEmpty(value)) continue;
       if (bare.startsWith('cryptRun:') && Date.now() - newestTime(value) > STALE_RUN_MS) continue;
       const [head, ...rest] = bare.split(':');
@@ -208,8 +212,11 @@ const cardsOf = (storage: API.TStorage) => {
   return [...cards.values()];
 };
 
-/** Everything the bot scripts store, one readable card per key, grouped by what it is about */
-export const StorageTab: React.FC<TStorageTabProps> = ({ storage }) => {
+/**
+ * What the bot scripts store, one readable card per key, grouped by what it is about.
+ * Memoized: the page renders on every feed tick, the storage only changes with its poll.
+ */
+export const StorageTab = React.memo<TStorageTabProps>(({ storage }) => {
   const cards = cardsOf(storage);
   if (!cards.length) return <div className="italic text-neutral-500">nothing stored yet</div>;
   const sectionOf = (key: string) => SECTIONS.find(([, match]) => match(bareKey(key)))![0];
@@ -233,4 +240,4 @@ export const StorageTab: React.FC<TStorageTabProps> = ({ storage }) => {
       })}
     </div>
   );
-};
+});
