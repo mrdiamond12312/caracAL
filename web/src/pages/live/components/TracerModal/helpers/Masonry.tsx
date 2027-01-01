@@ -20,8 +20,6 @@ export const Masonry: React.FC<TMasonryProps> = ({ rangeMs, samples, children })
     const grid = gridRef.current;
     if (!grid || !samples.length || placedRef.current === rangeMs) return;
     placedRef.current = rangeMs;
-    // the last card of a column is stretched otherwise
-    grid.style.alignItems = 'start';
     const heights: number[] = [];
     [...grid.children].forEach((column, side) => {
       const indexes = sides.flatMap((own, index) => (own === side ? index : []));
@@ -29,7 +27,6 @@ export const Masonry: React.FC<TMasonryProps> = ({ rangeMs, samples, children })
         heights[index] = (column.children[at] as HTMLElement).offsetHeight;
       });
     });
-    grid.style.alignItems = '';
     setSides(balance(heights));
   }, [samples]);
 

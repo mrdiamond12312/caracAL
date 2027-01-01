@@ -68,8 +68,8 @@ export const Key: React.FC<{ mark: string; className: string; text: string }> = 
 // two halves side by side, or stacked where they don't fit
 export const HALVES = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-x-2';
 
-// a column of cards; the last one fills up to the bottom
-export const COLUMN = 'flex flex-col gap-2 min-w-0 [&>:last-child]:flex-1';
+// a column of cards, each as tall as its content
+export const COLUMN = 'flex flex-col gap-2 min-w-0';
 
 const CAUSE_ICON: Record<API.TDeathRow['cause'], Icon> = {
   mob: PawPrint,
