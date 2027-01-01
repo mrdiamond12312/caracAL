@@ -39,10 +39,10 @@ import {
   type TUpgradeScroll,
   upgrades,
 } from './helpers/goldLedger';
+import { Masonry } from './helpers/Masonry';
 import {
   Card,
   CauseBadge,
-  COLUMN,
   HALVES,
   IN,
   IN_COLUMN,
@@ -204,7 +204,7 @@ const ItemIcon: React.FC<{ item: string | null }> = ({ item }) =>
 
 /** One item put in, and the share of its prizes each one had */
 const ExchangeSource: React.FC<TExchange> = ({ from, fromLevel, times, prizes }) => (
-  <details open className="text-caption">
+  <details className="text-caption">
     <summary className="flex items-center gap-2 cursor-pointer list-none border-b border-white/10 hover:bg-white/5">
       <ItemIcon item={from} />
       <span className="flex-1 min-w-0 truncate text-body text-neutral-100">
@@ -242,7 +242,7 @@ const winRate = ({ wins, times }: { wins: number; times: number }) =>
 
 /** One scroll, the items it went into, and their levels when opened */
 const UpgradeScroll: React.FC<TUpgradeScroll> = ({ scroll, items, gold, ...tries }) => (
-  <details open className="text-caption">
+  <details className="text-caption">
     <summary className="flex items-center gap-2 cursor-pointer list-none border-b border-white/10 hover:bg-white/5">
       <ItemIcon item={scroll} />
       <span className="flex-1 min-w-0 truncate text-body text-neutral-100">
@@ -634,121 +634,115 @@ export const TracerModal = React.memo<TTracerModalProps>(({ storage, feedRef, on
                 )}
               </Card>
 
-              <div className={`${HALVES} gap-y-2`}>
-                <div className={COLUMN}>
-                  <Breakdown
-                    title="Income"
-                    rows={categories(trades.filter(isIncome))}
-                    total={income}
-                    isIn
-                  />
-                  <Card
-                    title="Upgrades"
-                    aside={
-                      <span className="text-caption text-neutral-400">
-                        success · scroll cost{rangeMs > 48 * HOUR && ' · last 2 days only'}
-                      </span>
-                    }
-                  >
-                    <div className="flex flex-col gap-3">
-                      {upgraded.map((used) => (
-                        <UpgradeScroll key={String(used.scroll)} {...used} />
-                      ))}
-                    </div>
-                    {!upgraded.length && (
-                      <div className="italic text-caption text-neutral-500">none in this range</div>
-                    )}
-                  </Card>
-                  <Card title="Exchanges">
-                    <div className="flex flex-col gap-3">
-                      {exchanged.map((source) => (
-                        <ExchangeSource key={`${source.from}:${source.fromLevel}`} {...source} />
-                      ))}
-                    </div>
-                    {!exchanged.length && (
-                      <div className="italic text-caption text-neutral-500">none in this range</div>
-                    )}
-                  </Card>
-                </div>
-                <div className={COLUMN}>
-                  <Breakdown title="Expense" rows={spent} total={expense} isIn={false} />
-                  <Card title="By character">
-                    <table className="w-full text-caption text-right">
-                      <thead className="text-neutral-400">
-                        <tr>
-                          <th className="text-left font-normal">Name</th>
-                          <th className="font-normal">Carried</th>
-                          <th className="font-normal">In</th>
-                          <th className="font-normal">Out</th>
-                          <th className="font-normal">Deaths</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {people.map((name) => {
-                          const beat = feedRef.current.beats[name];
-                          const own = totalsOf(trades.filter(({ who }) => who === name));
-                          return (
-                            <tr key={name}>
-                              <td
-                                className="text-left"
-                                style={{ color: resolveClassColor(lastChars[name]?.ctype) }}
-                              >
-                                <span className="flex items-center gap-1">
-                                  <span className="shrink-0 w-8 h-8">
-                                    {beat && (
-                                      <Portrait
-                                        skin={beat.skin}
-                                        cx={beat.cx}
-                                        className="w-full h-full"
-                                      />
-                                    )}
-                                  </span>
-                                  {name}
+              <Masonry rangeMs={rangeMs} samples={samples}>
+                <Breakdown
+                  title="Income"
+                  rows={categories(trades.filter(isIncome))}
+                  total={income}
+                  isIn
+                />
+                <Breakdown title="Expense" rows={spent} total={expense} isIn={false} />
+                <Card
+                  title="Upgrades"
+                  aside={
+                    <span className="text-caption text-neutral-400">
+                      success · scroll cost{rangeMs > 48 * HOUR && ' · last 2 days only'}
+                    </span>
+                  }
+                >
+                  <div className="flex flex-col gap-3">
+                    {upgraded.map((used) => (
+                      <UpgradeScroll key={String(used.scroll)} {...used} />
+                    ))}
+                  </div>
+                  {!upgraded.length && (
+                    <div className="italic text-caption text-neutral-500">none in this range</div>
+                  )}
+                </Card>
+                <Card title="Exchanges">
+                  <div className="flex flex-col gap-3">
+                    {exchanged.map((source) => (
+                      <ExchangeSource key={`${source.from}:${source.fromLevel}`} {...source} />
+                    ))}
+                  </div>
+                  {!exchanged.length && (
+                    <div className="italic text-caption text-neutral-500">none in this range</div>
+                  )}
+                </Card>
+                <Card title="By character">
+                  <table className="w-full text-caption text-right">
+                    <thead className="text-neutral-400">
+                      <tr>
+                        <th className="text-left font-normal">Name</th>
+                        <th className="font-normal">Carried</th>
+                        <th className="font-normal">In</th>
+                        <th className="font-normal">Out</th>
+                        <th className="font-normal">Deaths</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {people.map((name) => {
+                        const beat = feedRef.current.beats[name];
+                        const own = totalsOf(trades.filter(({ who }) => who === name));
+                        return (
+                          <tr key={name}>
+                            <td
+                              className="text-left"
+                              style={{ color: resolveClassColor(lastChars[name]?.ctype) }}
+                            >
+                              <span className="flex items-center gap-1">
+                                <span className="shrink-0 w-8 h-8">
+                                  {beat && (
+                                    <Portrait
+                                      skin={beat.skin}
+                                      cx={beat.cx}
+                                      className="w-full h-full"
+                                    />
+                                  )}
                                 </span>
-                              </td>
-                              <td className="text-neutral-200">
-                                {humanize(lastChars[name]?.gold ?? 0)}
-                              </td>
-                              <td className={IN}>{signed(own.income)}</td>
-                              <td className={OUT}>{signed(-own.expense)}</td>
-                              <td className="text-neutral-200">
-                                {deaths.filter(({ who }) => who === name).length}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </Card>
-                  <Card
-                    title={`Deaths ${deaths.length}`}
-                    aside={
-                      <span className="flex flex-wrap gap-x-3 text-caption text-neutral-300">
-                        {(Object.keys(CAUSE_COLOR) as API.TDeathRow['cause'][]).map((cause) => (
-                          <span key={cause} className="flex items-center gap-1">
-                            <CauseBadge cause={cause} /> {CAUSE_TITLE[cause]}
-                          </span>
-                        ))}
-                      </span>
-                    }
-                  >
-                    <div className="max-h-40 overflow-y-auto text-caption">
-                      {deaths.map((death) => (
-                        <div key={`${death.who}:${death.at}`} className="flex gap-2">
-                          <CauseBadge cause={death.cause} />
-                          <span className="flex-1 min-w-0 text-neutral-200">
-                            {deathText(death)}
-                          </span>
-                          <span className="shrink-0 text-neutral-400">{dayTime(death.at)}</span>
-                        </div>
+                                {name}
+                              </span>
+                            </td>
+                            <td className="text-neutral-200">
+                              {humanize(lastChars[name]?.gold ?? 0)}
+                            </td>
+                            <td className={IN}>{signed(own.income)}</td>
+                            <td className={OUT}>{signed(-own.expense)}</td>
+                            <td className="text-neutral-200">
+                              {deaths.filter(({ who }) => who === name).length}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </Card>
+                <Card
+                  title={`Deaths ${deaths.length}`}
+                  aside={
+                    <span className="flex flex-wrap gap-x-3 text-caption text-neutral-300">
+                      {(Object.keys(CAUSE_COLOR) as API.TDeathRow['cause'][]).map((cause) => (
+                        <span key={cause} className="flex items-center gap-1">
+                          <CauseBadge cause={cause} /> {CAUSE_TITLE[cause]}
+                        </span>
                       ))}
-                      {!deaths.length && (
-                        <div className="italic text-neutral-500">none in this range</div>
-                      )}
-                    </div>
-                  </Card>
-                </div>
-              </div>
+                    </span>
+                  }
+                >
+                  <div className="max-h-40 overflow-y-auto text-caption">
+                    {deaths.map((death) => (
+                      <div key={`${death.who}:${death.at}`} className="flex gap-2">
+                        <CauseBadge cause={death.cause} />
+                        <span className="flex-1 min-w-0 text-neutral-200">{deathText(death)}</span>
+                        <span className="shrink-0 text-neutral-400">{dayTime(death.at)}</span>
+                      </div>
+                    ))}
+                    {!deaths.length && (
+                      <div className="italic text-neutral-500">none in this range</div>
+                    )}
+                  </div>
+                </Card>
+              </Masonry>
             </>
           )}
         </div>

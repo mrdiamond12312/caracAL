@@ -68,7 +68,7 @@ export const Key: React.FC<{ mark: string; className: string; text: string }> = 
 // two halves side by side, or stacked where they don't fit
 export const HALVES = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-x-2';
 
-// masonry in two fixed columns, so opening a row never moves a card across; the last card fills up to the bottom
+// a column of cards; the last one fills up to the bottom
 export const COLUMN = 'flex flex-col gap-2 min-w-0 [&>:last-child]:flex-1';
 
 const CAUSE_ICON: Record<API.TDeathRow['cause'], Icon> = {
